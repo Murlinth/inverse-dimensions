@@ -63,8 +63,9 @@ async def custom_site():
     # before a gesture is recorded ( touch or click )
 
     # No click-to-start gate (Jacob, Dec 19 2026): start straight into the
-    # game. Audio stays silent until the browser unlocks it on the player's
-    # first in-game click/tap, which pygame-web handles on its own.
+    # game, infobox hidden. ume_block stays 1 so pygbag's unlock machinery
+    # runs, and unlock_audio() in the page JS resumes the AudioContext on
+    # the first in-game click/tap so the music actually starts then.
     platform.window.infobox.style.display = "none"
 
     # start async top level machinery if not started and add a console in any case if requested.
@@ -139,7 +140,7 @@ config = {
     user_canvas : 0,
     user_canvas_managed : 0,
     gui_divider : 2,
-    ume_block : 0,
+    ume_block : 1,
     can_close : 0,
     archive : "idgame11",
     gui_debug : 2,
@@ -165,6 +166,65 @@ function show_infobox() {
     infobox.style.left = left + "px";
     infobox.style.top = top + "px";
 }
+
+// --- Audio unlock without a start gate (Jacob, Dec 19 2026) ---
+// The game starts immediately (no green box, template wait removed), but
+// browsers keep audio suspended until a user gesture. The music starts
+// playing into that suspended context at load, so on the first in-game
+// click/tap/keypress we resume every AudioContext (SDL/pygame creates
+// one) and replay any paused looping media-manager track. Retries on
+// every gesture until audio is actually running.
+window.__audioCtxs = [];
+(function () {
+    var OrigAC = window.AudioContext || window.webkitAudioContext;
+    if (OrigAC) {
+        var Hooked = function () {
+            var ctx = new (Function.prototype.bind.apply(OrigAC, [null].concat([].slice.call(arguments))))();
+            window.__audioCtxs.push(ctx);
+            return ctx;
+        };
+        Hooked.prototype = OrigAC.prototype;
+        window.AudioContext = Hooked;
+        if (window.webkitAudioContext) window.webkitAudioContext = Hooked;
+    }
+})();
+
+function unlock_audio() {
+    var allRunning = true;
+    var ctxs = window.__audioCtxs.slice();
+    // SDL2/Emscripten may keep its context here too
+    try { if (window.Module && Module.SDL2 && Module.SDL2.audioContext) ctxs.push(Module.SDL2.audioContext); } catch (e) {}
+    try { if (window.SDL2 && SDL2.audioContext) ctxs.push(SDL2.audioContext); } catch (e) {}
+    ctxs.forEach(function (ctx) {
+        if (ctx && ctx.state !== "running") {
+            allRunning = false;
+            var p = ctx.resume();
+            if (p && p.catch) p.catch(function () {});
+        }
+    });
+    // Media-manager tracks (if music ever routes through MM): replay a
+    // paused looping track whose first play() was rejected pre-gesture.
+    try {
+        if (window.MM) {
+            MM.UME = true;
+            for (var i = 1; i <= MM.tracks; i++) {
+                var t = MM[i];
+                if (t && t.media && t.loops < 0 && t.media.paused && !t.media.ended) {
+                    var pr = t.media.play();
+                    if (pr && pr.catch) pr.catch(function () {});
+                }
+            }
+        }
+    } catch (e) {}
+    if (allRunning && ctxs.length) {
+        ["pointerdown", "touchend", "keydown", "click"].forEach(function (ev) {
+            window.removeEventListener(ev, unlock_audio, true);
+        });
+    }
+}
+["pointerdown", "touchend", "keydown", "click"].forEach(function (ev) {
+    window.addEventListener(ev, unlock_audio, true);
+});
 
 </script>
 
