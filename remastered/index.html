@@ -174,7 +174,7 @@ html[data-style="banner"] canvas{border:3px solid var(--p-accent);border-radius:
 .home-asset>img{display:block;width:100%;height:auto}
 @keyframes homeFloat{from{transform:translate3d(calc(var(--drift,10px) * -1),8px,0) rotate(calc(var(--tilt,3deg) * -1))}to{transform:translate3d(var(--drift,10px),-14px,0) rotate(var(--tilt,3deg))}}
 .home-king{left:5%;top:36.3%;width:clamp(92px,19vw,170px);--dur:4.6s;--drift:12px;--tilt:2.5deg}
-.home-warden{right:5%;top:35.3%;width:clamp(92px,19vw,170px);--dur:5.2s;--drift:11px;--tilt:-3deg}
+.home-warden{right:5%;top:35.3%;width:clamp(92px,19vw,170px);margin-top:calc(clamp(92px,19vw,170px)/-2);--dur:5.2s;--drift:11px;--tilt:-3deg}
 .home-warden .home-shield{position:absolute;right:-16%;bottom:2%;width:48%}
 .home-throne{left:8%;top:7%;width:clamp(82px,16vw,145px);--dur:5.8s;--drift:9px;--tilt:2deg}
 .home-wall{right:8%;top:8%;width:clamp(82px,16vw,145px);--dur:5.4s;--drift:10px;--tilt:-2deg}
@@ -193,7 +193,7 @@ html[data-style="banner"] canvas{border:3px solid var(--p-accent);border-radius:
 .menu-bars button:nth-child(4){animation-delay:165ms}.menu-bars button:nth-child(5){animation-delay:220ms}
 @keyframes menuBarIn{from{transform:translateX(70px);opacity:0}to{transform:translateX(0);opacity:1}}
 @media (max-aspect-ratio:3/4){.home-title{top:12%}.home-start{top:63%}.home-king{left:2%;top:39%}.home-warden{right:2%;top:39%}.home-throne{left:3%;top:4%}.home-wall{right:3%;top:4%}.home-crate-heart{left:5%;bottom:5%}.home-crate-skull{right:5%;bottom:5%}}
-@media (min-aspect-ratio:21/20){.home-title{top:3%}.home-title h2{font-size:clamp(42px,11vh,82px)}.home-title .home-sub{font-size:clamp(20px,4.5vh,34px);margin-top:2px}.home-start{top:84%;font-size:clamp(36px,9vh,58px)}.home-portal{top:34%;width:min(20vw,31vh);margin-left:min(-10vw,-15.5vh)}.home-king{left:12%;top:36%;width:min(15vw,25vh)}.home-warden{right:12%;top:36%;width:min(15vw,25vh)}.home-throne{left:6%;top:5%;width:min(12vw,20vh)}.home-wall{right:6%;top:5%;width:min(12vw,20vh)}.home-crate{width:min(16vw,27vh)}.home-crate-heart{left:20%;bottom:3%}.home-crate-skull{right:20%;bottom:3%}}
+@media (min-aspect-ratio:21/20){.home-title{top:3%}.home-title h2{font-size:clamp(42px,11vh,82px)}.home-title .home-sub{font-size:clamp(20px,4.5vh,34px);margin-top:2px}.home-start{top:84%;font-size:clamp(36px,9vh,58px)}.home-portal{top:34%;width:min(20vw,31vh);margin-left:min(-10vw,-15.5vh)}.home-king{left:12%;top:36%;width:min(15vw,25vh)}.home-warden{right:12%;top:36%;width:min(15vw,25vh);margin-top:calc(min(15vw,25vh)/-2)}.home-throne{left:6%;top:5%;width:min(12vw,20vh)}.home-wall{right:6%;top:5%;width:min(12vw,20vh)}.home-crate{width:min(16vw,27vh)}.home-crate-heart{left:20%;bottom:3%}.home-crate-skull{right:20%;bottom:3%}}
 @media (prefers-reduced-motion:reduce){.home-asset,.home-portal .home-puff,.home-start,.menu-bars button{animation:none!important}#homeStage{transition:none!important}}
 #netBanner{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,16,8,.88);color:#f3eedf;padding:6px 14px;border-radius:999px;font-size:14px;pointer-events:none;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}
 </style></head><body><div id="netBanner" class="hidden"></div><div id="app">
@@ -820,7 +820,7 @@ const crateSleep=ms=>new Promise(res=>setTimeout(res,ms));
 function startCrateLoop(){if(crateRaf)return;let step=()=>{crateRaf=0;if(!crateEnc)return;
  if(!boardHidden&&overlay.classList.contains('hidden')&&S.screen!='menu')draw();
  crateRaf=requestAnimationFrame(step)};crateRaf=requestAnimationFrame(step)}
-window.crateDecline=()=>{if(crateEnc&&crateEnc.phase=='waiting'&&crateEnc.choose)crateEnc.choose(false)};
+window.crateDecline=()=>{if(crateEnc&&crateEnc.phase=='waiting'&&crateEnc.choose&&!(S.mode=='bot'&&crateEnc.p==1))crateEnc.choose(false)};
 const enemy=p=>1-p, rowsFor=p=>p==0?[0,5]:[6,11];
 function pieceOnBoard(ch){return !!ch&&Number.isFinite(ch.c)&&Number.isFinite(ch.r)&&ch.c>=0&&ch.c<COLS&&ch.r>=0&&ch.r<ROWS}
 function validPlayer(p){return p===0||p===1}
@@ -1135,12 +1135,12 @@ function crateAssetSrc(name){return 'data:image/png;base64,'+CRATE_ANIM.images[n
 // unmirrored also read wrong at title size because its eyes sit only
 // 34-44 units left of head center vs the King's 46-56 right (eye rest
 // offset is rightward), while mirrored Walk Right gives a symmetric
-// 46-56 left. In-game Walk Left is unchanged. Char canvases are 360x540
-// with bottomY 516: the Warden helmet tip reaches ~461px above his feet
-// at size 390, so the old 440-tall canvas (bottomY 434) clipped ~27px
-// off the tip; now it has ~55px headroom (King crown ~95px), and the
-// CSS tops moved up so the extra transparent headroom does not push the
-// characters down. Crates
+// 46-56 left. In-game Walk Left is unchanged. King canvas 360x540
+// bottomY 516; Warden canvas enlarged to 360x720 bottomY 696 (Jacob,
+// Dec 29: hat tip still clipping) — helmet tip ~461px above his feet at
+// size 390 now has ~235px headroom, and negative margin-top (half the
+// element width = the 180px extra headroom scaled) keeps his feet at
+// the same screen spot. Crates
 // render through the real crate rig
 // (lid/item/box/latches in authored order) instead of hand-stacked images,
 // which looked broken (missing latches, squashed box, item barely peeking).
@@ -1149,7 +1149,7 @@ function drawHomeAssets(now){
  for(let cv of homeStage.querySelectorAll('canvas[data-home-char]')){
   let g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
   let king=cv.dataset.homeChar=='king';
-  drawChar(king?0:1,king?0:1,{c:0,r:0},king?170:198,516,{context:g,size:390,kind:king?'king':'warden',
+  drawChar(king?0:1,king?0:1,{c:0,r:0},king?170:198,king?516:696,{context:g,size:390,kind:king?'king':'warden',
    color:S.colors[king?0:1],flip:king?1:-1,shieldSide:king?1:-1,forced:null,
    poseOverride:{..._sampleAction('Walk Right',now/1000+(king?0:.31)),action:'Walk Right'}})}
  for(let cv of homeStage.querySelectorAll('canvas[data-home-crate]')){
@@ -1176,7 +1176,7 @@ function menu(){passPending=null;recoveryPending=false;boardHidden=false;passOve
   <div class="home-asset home-throne" data-home-asset="throne"><img alt="" src="${homeAssetSrc('throne',S.colors[0])}"></div>
   <div class="home-asset home-wall" data-home-asset="wall"><img alt="" src="${homeAssetSrc('wall',S.colors[1])}"></div>
   <div class="home-asset home-king" data-home-asset="king"><canvas data-home-char="king" width="360" height="540"></canvas></div>
-  <div class="home-asset home-warden" data-home-asset="warden"><canvas data-home-char="warden" width="360" height="540"></canvas></div>
+  <div class="home-asset home-warden" data-home-asset="warden"><canvas data-home-char="warden" width="360" height="720"></canvas></div>
   <div class="home-asset home-crate home-crate-heart" data-home-asset="heart-crate"><canvas data-home-crate="Heart" width="360" height="416"></canvas></div>
   <div class="home-asset home-crate home-crate-skull" data-home-asset="skull-crate"><canvas data-home-crate="Skull" width="360" height="416"></canvas></div>
   <button id="startGame" class="home-start" type="button" onclick="startHome()">Start Game</button>`;
@@ -1696,7 +1696,8 @@ async function resolveLanding(charIdx,opts={}){let ep=flowEpoch,p=S.turn,e=enemy
  if(throne){throneCaptured(p,wIdx>0?()=>capturedFlow(p,charIdx,e,wIdx):null,wIdx>0,wIdx>0?{p,charIdx,e,wIdx}:null);return true}
  if(wIdx>0){await capturedFlow(p,charIdx,e,wIdx);return true}
  if(S.crates[e][k]&&charIdx==0){await crateEncounter(p,ch.c,ch.r,true);return true} // crate on the landing space
- if(S.crates[e][k]){let i=await new Promise(res=>choice('Enemy crate found','Would you like to open this crate?',["Open","Leave closed"],res));if(ep!=flowEpoch)return true;
+ if(S.crates[e][k]){let i=(S.mode=='bot'&&p==1)?(Math.random()<.5?0:1) // bot: 50/50, no prompt
+   :await new Promise(res=>choice('Enemy crate found','Would you like to open this crate?',["Open","Leave closed"],res));if(ep!=flowEpoch)return true;
    if(i==1)return true;
    let type=S.crates[e][k];delete S.crates[e][k];
    await animateRemove({kind:'crate',p:e,c:ch.c,r:ch.r,type});if(ep!=flowEpoch)return true;
@@ -1745,9 +1746,13 @@ async function crateEncounter(p,c,r,alreadyOn){let e=enemy(p),type=S.crates[e][k
   side:-1,mirrored:false,openCell:null,choose:null};
  S.busy=true;render();startCrateLoop();
  await crateSleep(CRATE_LAUNCH_MS);if(crateEnc!=enc)return; // launch up, land with wump
- enc.phase='waiting';enc.t0=performance.now();playWump('crate');render(); // landed with a wump; shakes/wobbles until tapped/declined
- let open=await new Promise(res=>{enc.choose=res});if(crateEnc!=enc)return;
- enc.choose=null;
+ playWump('crate');
+ let open;
+ if(S.mode=='bot'&&p==1){ // Jacob, Dec 29: bot decides by itself, 50/50 open or decline — no waiting prompt for the human
+  open=Math.random()<.5;enc.botDecision=open?'open':'decline';render()}
+ else{enc.phase='waiting';enc.t0=performance.now();render(); // landed with a wump; shakes/wobbles until tapped/declined
+  open=await new Promise(res=>{enc.choose=res});if(crateEnc!=enc)return;
+  enc.choose=null}
  if(!open){ // Decline: crate wumps away (reverse-wump pop-out), King walks onto its space.
   enc.phase='declining';enc.t0=performance.now();playWump('crate');render();
   await crateSleep(CRATE_DECLINE_MS);if(crateEnc!=enc)return'popup';
@@ -2256,10 +2261,13 @@ function render(){document.getElementById('boardWrap').style.visibility=S.screen
     {disabled:!S.startSetup})}
   add(S.mode=='online'?'Play Again — Rematch':'Play Again',()=>playAgain());return}
  if(S.screen=='play'){let p=S.turn;
-  if(crateEnc&&crateEnc.p==p){ // mid-encounter: tap crate to open, or decline
-    statusEl.textContent=crateEnc.phase=='waiting'?'A crate! Tap the crate to open it — or decline and leave it closed.'
-     :crateEnc.phase=='opening'||crateEnc.phase=='floating'?'Opening the crate…':crateEnc.phase=='declining'?'Leaving the crate closed…':'A crate!';
-    if(crateEnc.phase=='waiting')add('Decline — Leave Closed',()=>crateDecline());
+  if(crateEnc&&crateEnc.p==p){ // mid-encounter: tap crate to open, or decline (bot decides itself, 50/50)
+     let botCrate=S.mode=='bot'&&p==1;
+    statusEl.textContent=botCrate?(crateEnc.phase=='opening'||crateEnc.phase=='floating'?`${S.names[1]} opened the crate…`
+       :crateEnc.phase=='declining'?`${S.names[1]} left the crate closed…`:`${S.names[1]} found a crate…`)
+      :crateEnc.phase=='waiting'?'A crate! Tap the crate to open it — or decline and leave it closed.'
+      :crateEnc.phase=='opening'||crateEnc.phase=='floating'?'Opening the crate…':crateEnc.phase=='declining'?'Leaving the crate closed…':'A crate!';
+    if(crateEnc.phase=='waiting'&&!botCrate)add('Decline — Leave Closed',()=>crateDecline());
     return}
   if(S.mode=='bot'&&p==1){statusEl.textContent=`${S.names[1]} is thinking… · Actions: ${S.actions} · Lives ${hearts(0)} vs ${hearts(1)}`;
    add('Menu',()=>showCard(`<h2>Menu</h2><div class="row"><button onclick="hideCard();render()">Resume</button>
@@ -2310,7 +2318,7 @@ function placeSetupCrate(p,c,r){let k=key(c,r);
 cv.addEventListener('pointerdown',e=>{let rect=cv.getBoundingClientRect();
  let[c,r]=xyCell((e.clientX-rect.left)*cv.width/rect.width,(e.clientY-rect.top)*cv.height/rect.height);
  if(c<0||c>=COLS||r<0||r>=ROWS)return;let k=key(c,r);
- if(crateEnc&&crateEnc.phase=='waiting'&&crateEnc.c==c&&crateEnc.r==r&&crateEnc.choose){crateEnc.choose(true);return} // tap crate = open
+ if(crateEnc&&crateEnc.phase=='waiting'&&crateEnc.c==c&&crateEnc.r==r&&crateEnc.choose&&!(S.mode=='bot'&&crateEnc.p==1)){crateEnc.choose(true);return} // tap crate = open (never the bot's crate)
  if(S.busy||boardHidden)return;
  if(S.mode=='bot'&&isBotActing())return;
  if(S.screen=='portal'){let p=S.setupPlayer,[a,b]=rowsFor(enemy(p));if(r>=a&&r<b){if(S.pendingPortal&&(S.pendingPortal[0]!=c||S.pendingPortal[1]!=r))triggerRemove({kind:'portal',p,c:S.pendingPortal[0],r:S.pendingPortal[1]});S.pendingPortal=[c,r];triggerAppear(`portal-${p}`)}render();return}
@@ -2410,10 +2418,9 @@ async function botDrive(){if(botBusy||S.mode!='bot'||recoveryPending)return;
  try{
   while(S===state&&ep==flowEpoch&&S.mode=='bot'){
    if(S.screen=='win'||S.screen=='menu')return;
-   if(crateEnc&&crateEnc.p==BOT&&crateEnc.phase=='waiting'&&crateEnc.choose){
-    await botSleep(650);if(S!==state||ep!=flowEpoch)return;
-    if(crateEnc&&crateEnc.choose)crateEnc.choose(Math.random()<(S.heart[BOT]?.65:.85));
-    await botSleep(400);continue}
+    if(crateEnc&&crateEnc.p==BOT&&crateEnc.phase=='waiting'&&crateEnc.choose){ // fallback only: bot crate normally auto-decides in crateEncounter
+     crateEnc.choose(Math.random()<.5); // 50/50 open or decline (Jacob, Dec 29)
+     await botSleep(400);continue}
    if(!overlay.classList.contains('hidden')){
     if(botAutoPopup()){await botSleep(750);if(S!==state||ep!=flowEpoch)return;
      let b=card.querySelector('button');if(b)b.click();await botSleep(350);continue}
