@@ -537,7 +537,7 @@ function playWump(itemId){
  return true}
 // Which item a wump animation belongs to, from its animation key / ghost kind.
 function wumpItemForAppear(k){let m=/^piece-\d+-(\d+)$/.exec(k);if(m)return+m[1]==0?'king':'warden';
- if(/^(wall|qwall|bumpwall)-/.test(k))return'wall';
+ if(/^(wall|qwall)-/.test(k))return'wall';
  if(/^throne-/.test(k))return'throne';if(/^crate-/.test(k))return'crate';
  if(/^portal-/.test(k))return'portal';return null}
 function wumpItemForRemove(spec){if(!spec)return null;
@@ -1504,6 +1504,17 @@ function enemyKingAccounted(p){let ek=S.chars[enemy(p)][0];
 function clearUncertain(p,c,r){S.discoveredThisTurn[p].delete(key(c,r));if(S.uncertainWalls[p].delete(key(c,r)))
  triggerRemove({kind:'qwall',p,c,r})} // ? reverse-wumps away
 function kingBump(p,c,r){let e=enemy(p),k=key(c,r);markVisited(p,c,r);
+ // Jacob, Dec 29: bumping the opponent King on YOUR side (or no-man's-land)
+ // shows NO Wall at all — you can see he's the King, not a Wall, so no plain
+ // or ? ghost Wall behind him. The King himself wumps as the bump feedback.
+ // Checked before the known-Wall early return so same-turn re-bumps (free,
+ // as with a Wall located this turn) can't re-trigger a ghost Wall either,
+ // and any stale ?/discovered-Wall memory of that space is cleared.
+ let ek=S.chars[e][0];
+ if(!S.walls[e].has(k)&&!ek.sacrificed&&ek.c==c&&ek.r==r&&!kingOnPortal(e)&&sideOf(r)!=e){
+  S.uncertainWalls[p].delete(k);S.discoveredWalls[p].delete(k);
+  if(!S.discoveredThisTurn[p].has(k)){S.discoveredThisTurn[p].add(k);spendAction()}
+  triggerAppear(`piece-${e}-0`);render();return}
  // Jacob: accidentally tapping into a Wall/?-Wall already located THIS turn
  // is free (gentle wump feedback, no action, no clip-clop). A ?-Wall found
  // on a previous turn is cleared from discoveredThisTurn at startTurn, so
@@ -1517,8 +1528,7 @@ function kingBump(p,c,r){let e=enemy(p),k=key(c,r);markVisited(p,c,r);
  if(actualWall){let wasQ=S.uncertainWalls[p].has(k);
   if(wasQ)clearUncertain(p,c,r); // ? wumps away, plain Wall revealed
   S.discoveredWalls[p].add(k);triggerAppear(`wall-${e}-${c}-${r}`)}
- else{ // enemy King on p's own side/middle: plain Wall shown, no ?
-  S.uncertainWalls[p].delete(k);triggerAppear(`bumpwall-${p}-${c}-${r}`)}
+ else S.uncertainWalls[p].delete(k); // no Wall there: never show a ghost Wall
  render()}
 function bfs(start,target,p,charName,opts={}){let isKing=charName=='King';
  // King target on a Portal: stepping onto EITHER portal arrives (dual).
@@ -2148,8 +2158,6 @@ function drawBoard(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.heig
   ctx.strokeStyle='rgba(0,0,0,.65)';ctx.lineWidth=Math.max(2,cell*.045);
   ctx.font=`bold ${cell*.52*(sc?sc.sy:1)}px 'Times New Roman',serif`;ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.strokeText('?',x+cell/2,y+cell/2);ctx.fillText('?',x+cell/2,y+cell/2);ctx.restore()}
- for(let k of[...appearAnims.keys()])if(k.startsWith(`bumpwall-${viewer}-`)){let[, ,c,r]=k.split('-').map(Number),[x,y]=cellXY(c,r);
-  drawImg(wallImg(S.colors[enemy(viewer)]),x+cell/2,y+cell/2,cell*.95,1,0,k,y+cell)}
  for(let p of[0,1])if(S.portals[p]){let[x,y]=cellXY(...S.portals[p]);drawPortal(x+cell/2,y+cell/2,t,`portal-${p}`)}
  if(S.pendingPortal&&S.screen=='portal'){let[x,y]=cellXY(...S.pendingPortal);drawPortal(x+cell/2,y+cell/2,t,`portal-${S.setupPlayer}`)}
  drawThroneCrumble(t);drawRemoteFx(t,'crumble');

@@ -1,6 +1,6 @@
 // Inverse Dimensions Remastered service worker: offline play + installability.
 // Bump CACHE when shipping a new build so installed apps pick it up.
-const CACHE='idr-v6';
+const CACHE='idr-v7';
 const CORE = ['./', './index.html', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
