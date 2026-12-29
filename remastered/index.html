@@ -1553,12 +1553,13 @@ async function capturedFlow(p,charIdx,e,wIdx,respawnAfter='flip'){let ep=flowEpo
  if(S.viewer!=p&&S.mode!='bot'){passScreen(p,()=>capturedFlow(p,charIdx,e,wIdx,respawnAfter));return} // animate only for the captured player, never leak hidden pieces (bot mode: human watches, no pass)
 let w=S.chars[e][wIdx],a=S.chars[p][charIdx],wc=w.c,wr=w.r,ac=a.c,ar=a.r;
  let wardenGone=w.sacrificed||wc<0||wr<0; // throne sacrifice may have taken this same Warden
- S.busy=true;render(); // queue Warden only after Death plays, or draw skips off-board piece
- // Jacob: Death when the King runs into a Warden (capturing Warden dies too)
- await Promise.all([...(wardenGone?[]:[playDeath(e,wIdx)]),playDeath(p,charIdx)]);if(ep!=flowEpoch)return;
+ S.busy=true;render();
+ // Jacob (Dec 29): only the captured piece plays Death; the capturing
+ // Warden does NOT die (it still reverse-wumps out and redeploys).
+ await playDeath(p,charIdx);if(ep!=flowEpoch)return;
  await Promise.all([...(wardenGone?[]:[animateRemove({kind:'piece',p:e,idx:wIdx,c:wc,r:wr})]),
    animateRemove({kind:'piece',p,idx:charIdx,c:ac,r:ar,suppress:`piece-${p}-${charIdx}`})]);if(ep!=flowEpoch)return;
- deathHold.delete(p+'-'+charIdx);if(!wardenGone){deathHold.delete(e+'-'+wIdx);queueWarden(e,wIdx)}else S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=wIdx);
+ deathHold.delete(p+'-'+charIdx);if(!wardenGone){queueWarden(e,wIdx)}else S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=wIdx);
  a.c=-1;a.r=-1;S.busy=false;
  popup('Captured!','An enemy Warden caught you! Choose an empty friendly Throne to respawn your piece.','Got it',()=>{
   // Jacob: walking onto a Warden on your own turn already has the device
