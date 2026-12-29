@@ -180,19 +180,18 @@ html[data-style="banner"] canvas{border:3px solid var(--p-accent);border-radius:
 .home-wall{right:8%;top:8%;width:clamp(82px,16vw,145px);--dur:5.4s;--drift:10px;--tilt:-2deg}
 .home-portal{left:50%;top:36%;width:clamp(130px,27vw,235px);margin-left:clamp(-117px,-13.5vw,-65px);z-index:1;opacity:.92;--dur:6.4s;--drift:7px;--tilt:1.5deg}
 .home-portal .home-puff{position:absolute;left:12%;bottom:-4%;width:34%;animation:homeFloat 3.8s ease-in-out infinite alternate}
-.home-crate{width:clamp(86px,17vw,150px);--dur:4.9s;--drift:10px;--tilt:3deg}
+.home-asset canvas{display:block;width:100%;height:auto;background:transparent;border:0;clip-path:none;box-shadow:none}
+.home-king,.home-warden,.home-crate{filter:none} /* canvas alpha is rectangular: drop-shadow would paint a brown tile behind them */
+.home-crate{width:clamp(112px,21vw,180px);--dur:4.9s;--drift:10px;--tilt:3deg}
 .home-crate-heart{left:10%;bottom:7%}
 .home-crate-skull{right:10%;bottom:7%;--dur:5.6s;--tilt:-3deg}
-.home-crate .crate-box{position:relative;z-index:2}
-.home-crate .crate-item{position:absolute;z-index:3;left:26%;top:-52%;width:48%}
-.home-crate .crate-lid{position:absolute;z-index:0;left:5%;top:-38%;width:90%;transform:rotate(-8deg)}
 .menu-bars{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:18px}
 .menu-bars button{width:min(420px,86vw);height:58px;min-height:58px;padding:8px 24px;font-size:20px;display:flex;align-items:center;justify-content:center;animation:menuBarIn 420ms ease both}
 .menu-bars button:nth-child(2){animation-delay:55ms}.menu-bars button:nth-child(3){animation-delay:110ms}
 .menu-bars button:nth-child(4){animation-delay:165ms}.menu-bars button:nth-child(5){animation-delay:220ms}
 @keyframes menuBarIn{from{transform:translateX(70px);opacity:0}to{transform:translateX(0);opacity:1}}
 @media (max-aspect-ratio:3/4){.home-title{top:12%}.home-start{top:63%}.home-king{left:2%;top:42%}.home-warden{right:2%;top:42%}.home-throne{left:3%;top:4%}.home-wall{right:3%;top:4%}.home-crate-heart{left:5%;bottom:5%}.home-crate-skull{right:5%;bottom:5%}}
-@media (min-aspect-ratio:21/20){.home-title{top:3%}.home-title h2{font-size:clamp(42px,11vh,82px)}.home-title .home-sub{font-size:clamp(20px,4.5vh,34px);margin-top:2px}.home-start{top:84%;font-size:clamp(36px,9vh,58px)}.home-portal{top:34%;width:min(20vw,31vh);margin-left:min(-10vw,-15.5vh)}.home-king{left:12%;top:43%;width:min(15vw,25vh)}.home-warden{right:12%;top:43%;width:min(15vw,25vh)}.home-throne{left:6%;top:5%;width:min(12vw,20vh)}.home-wall{right:6%;top:5%;width:min(12vw,20vh)}.home-crate{width:min(13vw,22vh)}.home-crate-heart{left:20%;bottom:3%}.home-crate-skull{right:20%;bottom:3%}}
+@media (min-aspect-ratio:21/20){.home-title{top:3%}.home-title h2{font-size:clamp(42px,11vh,82px)}.home-title .home-sub{font-size:clamp(20px,4.5vh,34px);margin-top:2px}.home-start{top:84%;font-size:clamp(36px,9vh,58px)}.home-portal{top:34%;width:min(20vw,31vh);margin-left:min(-10vw,-15.5vh)}.home-king{left:12%;top:43%;width:min(15vw,25vh)}.home-warden{right:12%;top:43%;width:min(15vw,25vh)}.home-throne{left:6%;top:5%;width:min(12vw,20vh)}.home-wall{right:6%;top:5%;width:min(12vw,20vh)}.home-crate{width:min(16vw,27vh)}.home-crate-heart{left:20%;bottom:3%}.home-crate-skull{right:20%;bottom:3%}}
 @media (prefers-reduced-motion:reduce){.home-asset,.home-portal .home-puff,.home-start,.menu-bars button{animation:none!important}#homeStage{transition:none!important}}
 #netBanner{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,16,8,.88);color:#f3eedf;padding:6px 14px;border-radius:999px;font-size:14px;pointer-events:none;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}
 </style></head><body><div id="netBanner" class="hidden"></div><div id="app">
@@ -1111,6 +1110,32 @@ function uiWatchdog(){try{syncMusic(); // safety net for any screen-change path
 let homeView='title',homePanTimer=0,saveLoadReturn='game';
 function homeAssetSrc(name,color){try{if(color&&images[name])return (name=='wall'?wallImg(color):recolor(images[name],color)).toDataURL()}catch(e){}return 'data:image/png;base64,'+IMG[name]}
 function crateAssetSrc(name){return 'data:image/png;base64,'+CRATE_ANIM.images[name][4]}
+// Title King/Warden walk toward the center (King right, Warden left) using
+// Jacob's real walk cycles; crates render through the real crate rig
+// (lid/item/box/latches in authored order) instead of hand-stacked images,
+// which looked broken (missing latches, squashed box, item barely peeking).
+let homeAnimRaf=0;
+function drawHomeAssets(now){
+ for(let cv of homeStage.querySelectorAll('canvas[data-home-char]')){
+  let g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+  let king=cv.dataset.homeChar=='king';
+  drawChar(king?0:1,king?0:1,{c:0,r:0},king?170:198,434,{context:g,size:390,kind:king?'king':'warden',
+   color:S.colors[king?0:1],flip:king?1:-1,forced:null,
+   poseOverride:{..._sampleAction(king?'Walk Right':'Walk Left',now/1000+(king?0:.31)),action:king?'Walk Right':'Walk Left'}})}
+ for(let cv of homeStage.querySelectorAll('canvas[data-home-crate]')){
+  let g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
+  drawCrateAnim(17,76,cv.dataset.homeCrate,'floating',now/1000+(cv.dataset.homeCrate=='Skull'?.53:0),
+   {context:g,size:326,color:S.colors[cv.dataset.homeCrate=='Skull'?1:0]})}}
+function startHomeAnim(){
+ let reduced=false;try{reduced=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+ drawHomeAssets(performance.now());
+ if(reduced||homeAnimRaf)return;
+ let step=now=>{homeAnimRaf=0;
+  if(homeView!='title'&&homeView!='panning')return;
+  if(homeOverlay.classList.contains('hidden'))return;
+  try{drawHomeAssets(now)}catch(e){}
+  homeAnimRaf=requestAnimationFrame(step)};
+ homeAnimRaf=requestAnimationFrame(step)}
 function hideHome(){clearTimeout(homePanTimer);homePanTimer=0;homeOverlay.classList.add('hidden');homeOverlay.classList.remove('leaving')}
 function menu(){passPending=null;recoveryPending=false;boardHidden=false;passOverlay.classList.add('hidden');
  S.screen='menu';homeView='title';clearTimeout(homePanTimer);homePanTimer=0;
@@ -1120,12 +1145,12 @@ function menu(){passPending=null;recoveryPending=false;boardHidden=false;passOve
   <div class="home-asset home-portal" data-home-asset="portal"><img alt="" src="${homeAssetSrc('portal')}"><img class="home-puff" alt="" src="${homeAssetSrc('puff')}"></div>
   <div class="home-asset home-throne" data-home-asset="throne"><img alt="" src="${homeAssetSrc('throne',S.colors[0])}"></div>
   <div class="home-asset home-wall" data-home-asset="wall"><img alt="" src="${homeAssetSrc('wall',S.colors[1])}"></div>
-  <div class="home-asset home-king" data-home-asset="king"><img alt="" src="${homeAssetSrc('king',S.colors[0])}"></div>
-  <div class="home-asset home-warden" data-home-asset="warden"><img alt="" src="${homeAssetSrc('warden',S.colors[1])}"><img class="home-shield" alt="" src="${homeAssetSrc('shield',S.colors[1])}"></div>
-  <div class="home-asset home-crate home-crate-heart" data-home-asset="heart-crate"><img class="crate-lid" alt="" src="${crateAssetSrc('Lid')}"><img class="crate-item" alt="" src="${crateAssetSrc('Heart')}"><img class="crate-box" alt="" src="${crateAssetSrc('Box')}"></div>
-  <div class="home-asset home-crate home-crate-skull" data-home-asset="skull-crate"><img class="crate-lid" alt="" src="${crateAssetSrc('Lid')}"><img class="crate-item" alt="" src="${crateAssetSrc('Skull')}"><img class="crate-box" alt="" src="${crateAssetSrc('Box')}"></div>
+  <div class="home-asset home-king" data-home-asset="king"><canvas data-home-char="king" width="360" height="440"></canvas></div>
+  <div class="home-asset home-warden" data-home-asset="warden"><canvas data-home-char="warden" width="360" height="440"></canvas></div>
+  <div class="home-asset home-crate home-crate-heart" data-home-asset="heart-crate"><canvas data-home-crate="Heart" width="360" height="416"></canvas></div>
+  <div class="home-asset home-crate home-crate-skull" data-home-asset="skull-crate"><canvas data-home-crate="Skull" width="360" height="416"></canvas></div>
   <button id="startGame" class="home-start" type="button" onclick="startHome()">Start Game</button>`;
- render()}
+ startHomeAnim();render()}
 window.startHome=()=>{if(homeView!='title'||homeOverlay.classList.contains('leaving'))return;
  homeView='panning';homeOverlay.classList.add('leaving');
  let reduced=false;try{reduced=matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
@@ -1820,12 +1845,13 @@ function drawCrateAnim(x,y,type,action,sec,opts={}){
  let names={'wobble':'1 · Wobble (waiting)','open':'2 · Shake + Open + Reveal','floating':'3 · Open — Item Floating','closed':'1 · Wobble (waiting)'};
  let{pose,order}=_sampleCrate(names[action]||names.closed,action=='closed'?0:sec);
  let sc=opts.forced||(opts.animKey?appearScale(opts.animKey):null);
- ctx.save();
- if(opts.alpha!=null)ctx.globalAlpha=Math.max(0,Math.min(1,opts.alpha));
- if(sc&&sc.alpha!=null)ctx.globalAlpha*=Math.max(0,sc.alpha);
- ctx.translate(x+cell/2,y+cell*.98+((opts.dy||0)+(sc&&sc.dy?sc.dy*cell:0)));
- ctx.rotate((opts.rot||0)+(sc?sc.rot:0));ctx.scale(sc?sc.sx:1,sc?sc.sy:1);
- let k=cell*.98/500;ctx.scale(k,k);ctx.translate(-600,-668);
+ let g=opts.context||ctx,size=opts.size||cell;
+ g.save();
+ if(opts.alpha!=null)g.globalAlpha=Math.max(0,Math.min(1,opts.alpha));
+ if(sc&&sc.alpha!=null)g.globalAlpha*=Math.max(0,sc.alpha);
+ g.translate(x+size/2,y+size*.98+((opts.dy||0)+(sc&&sc.dy?sc.dy*size:0)));
+ g.rotate((opts.rot||0)+(sc?sc.rot:0));g.scale(sc?sc.sx:1,sc?sc.sy:1);
+ let k=size*.98/500;g.scale(k,k);g.translate(-600,-668);
  let mats={};let matFor=id=>{if(mats[id])return mats[id];let t=pose[id]||_defT();
   let rad=t[2]*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
   let local=_mul(_mul([1,0,0,1,t[0],t[1]],CRATE_ANIM.rest[id]),
@@ -1835,12 +1861,13 @@ function drawCrateAnim(x,y,type,action,sec,opts={}){
   let imgName=name.startsWith('Item')?type:name;
   if(name.startsWith('Item')&&opts.hideItem)continue;
   let bounds=CRATE_ANIM.images[imgName],img=crateImages[imgName];if(!bounds||!img)continue;
+   if(imgName=='Lid'&&opts.color)img=recolor(img,opts.color); // red ribbons on the lid are the king-color accent: swap to crate owner's player color
   let alpha=1;for(let c=id;c>=0;c=CRATE_ANIM.parent[c])alpha*=(pose[c]||_defT())[5];
   if(alpha<=.001)continue;
-  ctx.save();ctx.globalAlpha*=alpha;ctx.transform(...matFor(id));
-  ctx.drawImage(img,bounds[0]-CRATE_ANIM.pivot[id][0],bounds[1]-CRATE_ANIM.pivot[id][1],bounds[2],bounds[3]);
-  ctx.restore()}
- ctx.restore()}
+  g.save();g.globalAlpha*=alpha;g.transform(...matFor(id));
+  g.drawImage(img,bounds[0]-CRATE_ANIM.pivot[id][0],bounds[1]-CRATE_ANIM.pivot[id][1],bounds[2],bounds[3]);
+  g.restore()}
+ g.restore()}
 let charImages={king:{},warden:{},sleepEyes:{}};
 function loadCharImages(){let jobs=[];
  for(let kind of['king','warden'])for(let[name,im]of Object.entries(CHAR_ANIM[kind]))
@@ -1928,14 +1955,15 @@ function _mul(a,b){return[a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]
  a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]]}
 function drawChar(p,i,ch,cx,bottomY,opts={}){let now=performance.now();
  let{pose,order,action}=opts.poseOverride||charPose(p,i,ch,now);
- let kind=i==0?'king':'warden',flip=opts.flip||1,rot=opts.rot||0;
- let sc=opts.forced||appearScale('piece-'+p+'-'+i);
+ let kind=opts.kind||(i==0?'king':'warden'),flip=opts.flip||1,rot=opts.rot||0;
+ let g=opts.context||ctx,size=opts.size||cell,color=opts.color||S.colors[p];
+ let sc=opts.forced!==undefined?opts.forced:appearScale('piece-'+p+'-'+i);
  let sx=flip*(sc?sc.sx:1),sy=sc?sc.sy:1;
- ctx.save();
- if(opts.alpha!=null)ctx.globalAlpha=Math.max(0,Math.min(1,opts.alpha));
- if(sc&&sc.alpha!=null)ctx.globalAlpha*=Math.max(0,sc.alpha);
- ctx.translate(cx,bottomY+(sc&&sc.dy?sc.dy*cell:0));ctx.rotate(rot+(sc?sc.rot:0));ctx.scale(sx,sy);
- let k=cell*1.08/694;ctx.scale(k,k);ctx.translate(-570,-767);
+ g.save();
+ if(opts.alpha!=null)g.globalAlpha=Math.max(0,Math.min(1,opts.alpha));
+ if(sc&&sc.alpha!=null)g.globalAlpha*=Math.max(0,sc.alpha);
+ g.translate(cx,bottomY+(sc&&sc.dy?sc.dy*size:0));g.rotate(rot+(sc?sc.rot:0));g.scale(sx,sy);
+ let k=size*1.08/694;g.scale(k,k);g.translate(-570,-767);
  // world matrices
  let mats={};
  let matFor=id=>{if(mats[id])return mats[id];let t=pose[id]||_defT();
@@ -1951,13 +1979,16 @@ function drawChar(p,i,ch,cx,bottomY,opts={}){let now=performance.now();
    :charImages[kind][name];
   if(!img)continue;
   let alpha=alphaFor(id);if(alpha<=.001)continue;
-  ctx.save();ctx.globalAlpha*=alpha;ctx.transform(...matFor(id));
-  ctx.drawImage(name.startsWith('Z')?img:recolor(img,S.colors[p]),
+  g.save();g.globalAlpha*=alpha;g.transform(...matFor(id));
+  g.drawImage(name.startsWith('Z')?img:recolor(img,color),
    bounds[0]-CHAR_ANIM.pivot[id][0],bounds[1]-CHAR_ANIM.pivot[id][1],bounds[2],bounds[3]);
-  ctx.restore()}
- ctx.restore();
+  g.restore()}
+ g.restore();
  if(i>0&&action!='Death'){ // Warden shield, front, follows wump (hidden while dead)
-  drawImg(recolor(images.shield,S.colors[p]),cx+cell*.28*flip,bottomY-cell*.3,cell*.42,flip,rot,
+  if(opts.context){let sh=recolor(images.shield,color),h=size*.42,w=h*sh.width/sh.height;
+   g.save();g.translate(cx+size*.28*flip,bottomY-size*.3);g.rotate(rot);g.scale(flip,1);
+   g.drawImage(sh,-w/2,-h/2,w,h);g.restore()}
+  else drawImg(recolor(images.shield,color),cx+cell*.28*flip,bottomY-cell*.3,cell*.42,flip,rot,
    null,bottomY,opts.forced||null)}}
 let charRaf=0;
 function startCharLoop(){if(charRaf)return;let step=()=>{charRaf=requestAnimationFrame(step);
@@ -2017,7 +2048,7 @@ function drawEncounterCrate(t){let enc=crateEnc;if(!enc)return;
  else if(enc.phase=='floating'){action='floating';hideItem=false}
  ctx.save();ctx.globalAlpha=.28*shadow;ctx.fillStyle='#000';ctx.beginPath();
  ctx.ellipse(cx,base+cell*.1,cell*.34*shadow,cell*.07*shadow,0,0,7);ctx.fill();ctx.restore();
- drawCrateAnim(x,y,enc.type,action,sec,{hideItem,alpha,dy,rot,forced:{sx,sy,rot:0,dy:0,alpha:1}})}
+ drawCrateAnim(x,y,enc.type,action,sec,{hideItem,alpha,dy,rot,color:S.colors[enc.e],forced:{sx,sy,rot:0,dy:0,alpha:1}})}
 function drawPortal(cx,cy,t,animKey=null,forced=null){let phase=(t/24000)%1,pulse=1+Math.sin(phase*Math.PI*2*3)*.029;
  ctx.save();ctx.shadowColor='#b038ce';ctx.shadowBlur=18*0.45+8;
  drawImg(images.portal,cx,cy,cell*1.05*pulse,1,0,animKey,cy+cell/2,forced);ctx.restore();
@@ -2058,8 +2089,8 @@ function draw(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.height);c
      if(remoteFxActive&&remoteFxActive.type=='crumble'&&remoteFxActive.e==p&&remoteFxActive.c==c&&remoteFxActive.r==r)continue; // crumble overlay replaces it
      drawImg(recolor(images.throne,S.colors[p]),x+cell/2,y+cell/2,cell*1.02,1,0,`throne-${p}-${c}-${r}`,y+cell)}
    for(let[k,type]of Object.entries(S.crates[p])){let[c,r]=parse(k),[x,y]=cellXY(c,r);
-     if(S.screen=='setup'&&p==viewer)drawCrateAnim(x,y,type,'floating',t/1000+(c*7+r)*.31,{animKey:`crate-${p}-${c}-${r}`});
-     else drawCrateAnim(x,y,type,'closed',0,{hideItem:false,animKey:`crate-${p}-${c}-${r}`})}}}
+     if(S.screen=='setup'&&p==viewer)drawCrateAnim(x,y,type,'floating',t/1000+(c*7+r)*.31,{color:S.colors[p],animKey:`crate-${p}-${c}-${r}`});
+     else drawCrateAnim(x,y,type,'closed',0,{hideItem:false,color:S.colors[p],animKey:`crate-${p}-${c}-${r}`})}}}
  if(!revealAll)for(let k of S.uncertainWalls[viewer]){let[c,r]=parse(k),[x,y]=cellXY(c,r);
   drawImg(wallImg(S.colors[enemy(viewer)]),x+cell/2,y+cell/2,cell*.95,1,0,`qwall-${viewer}-${c}-${r}`,y+cell);
   let sc=appearScale(`qwall-${viewer}-${c}-${r}`);ctx.save();ctx.fillStyle='#fff';
@@ -2106,7 +2137,7 @@ function draw(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.height);c
    ctx.font=`bold ${cell*.52*sc.sy}px 'Times New Roman',serif`;ctx.textAlign='center';ctx.textBaseline='middle';
    ctx.strokeText('?',x+cell/2,y+cell/2+(sc.dy||0)*cell);ctx.fillText('?',x+cell/2,y+cell/2+(sc.dy||0)*cell);ctx.restore()}}
   else if(a.kind=='throne')drawImg(recolor(images.throne,S.colors[a.p]),x+cell/2,y+cell/2,cell*1.02,1,0,null,y+cell,sc);
-  else if(a.kind=='crate')drawCrateAnim(x,y,a.type,a.action||'closed',(a.sec||0)+(a.action?(t-a.t0)/1000:0),{hideItem:false,forced:sc});
+  else if(a.kind=='crate')drawCrateAnim(x,y,a.type,a.action||'closed',(a.sec||0)+(a.action?(t-a.t0)/1000:0),{hideItem:false,color:S.colors[a.p],forced:sc});
   else if(a.kind=='portal')drawPortal(x+cell/2,y+cell/2,t,null,sc);
   else if(a.kind=='piece'){drawChar(a.p,a.idx,S.chars[a.p][a.idx],x+cell/2,y+cell*1.02,{forced:sc})}}
  drawRemoteFx(t,'death');
@@ -2145,7 +2176,8 @@ function updateCenterPrompt(){let label=null,fn=null;
 let updateEndTurnOverlay=updateCenterPrompt; // earlier name, kept for tests
 endTurnOverlay.onclick=()=>{if(centerPromptAction)centerPromptAction()};
 let lastRenderSig=null;
-function render(){if(S.screen!='menu'&&typeof hideHome=='function')hideHome();syncMusic();scheduleAutosave();let sig=S.screen+'|'+(S.final?1:0);
+function render(){document.getElementById('boardWrap').style.visibility=S.screen=='menu'?'hidden':'visible'; // board not shown until setup (title/menu screens are clean parchment)
+ if(S.screen!='menu'&&typeof hideHome=='function')hideHome();syncMusic();scheduleAutosave();let sig=S.screen+'|'+(S.final?1:0);
  if(lastRenderSig!==null&&sig!==lastRenderSig)takeSnapshot();lastRenderSig=sig;
  draw();controls.innerHTML='';updateCenterPrompt();
  let add=(label,fn,opts={})=>{let b=document.createElement('button');b.textContent=label;b.onclick=fn;
