@@ -142,7 +142,7 @@ html[data-style="banner"] canvas{border:3px solid var(--p-accent);border-radius:
 
 #netBanner{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,16,8,.88);color:#f3eedf;padding:6px 14px;border-radius:999px;font-size:14px;pointer-events:none;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}
 </style></head><body><div id="netBanner" class="hidden"></div><div id="app">
-<h1>Inverse Dimensions</h1><div id="titleRule" aria-hidden="true"><span class="bar"></span><span class="dia"></span><span class="bar"></span></div><div id="status">Remastered — placeholder build</div>
+<h1>Inverse Dimensions</h1><div id="titleRule" aria-hidden="true"><span class="bar"></span><span class="dia"></span><span class="bar"></span></div><div id="status">Remastered</div>
 <div id="controls"></div>
 <div id="boardWrap"><canvas id="cv" width="490" height="770"></canvas><button id="endTurnOverlay" class="hidden pulse" type="button">End Turn</button></div></div>
 <div id="overlay" class="panel hidden"><div class="card" id="card"></div></div>
@@ -695,7 +695,7 @@ const THRONE_PARTS=[
  ['fluff2',404,380,62,.15],['rubble2',312,492,71,.12],['rubble2',410,492,71,-.12],
  ['rubble1',360,572,76,0],['fluff1',360,318,73,-.08]];
 const THRONE_LAND=[[-128,600],[-88,578],[-46,562],[0,552],[46,562],[88,578],[128,600],[-108,612],[108,612],[-64,596],[64,596],[-22,584],[24,584],[0,606]];
-function throneCrumbleState(now){let tc=throneCrumble;if(!tc)return null;
+function throneCrumbleState(now,tc=throneCrumble){if(!tc)return null;
  let t=((now==null?performance.now():now)-tc.t0)/1000,wob=THRONE_WOBBLE_MS/1000;
  if(t<wob)return{phase:'wobble',t,rot:Math.sin(t/wob*Math.PI*3)*.04*(1-t/wob*.6),parts:[]};
  // Rubble is ALREADY MOVING when the Throne disappears (Jacob): fall clock
@@ -714,12 +714,13 @@ function startThroneCrumbleLoop(){if(throneCrumbleRaf)return;
   if(!boardHidden&&overlay.classList.contains('hidden')&&S.screen!='menu')draw();
   if(performance.now()-throneCrumble.t0<THRONE_CRUMBLE_MS)throneCrumbleRaf=requestAnimationFrame(step)};
  throneCrumbleRaf=requestAnimationFrame(step)}
-async function playThroneCrumble(e,c,r){let tc=throneCrumble={e,c,r,t0:performance.now()};
+async function playThroneCrumble(e,c,r){if(typeof netFxEmit=='function')netFxEmit('crumble',{e,c,r}); // online opponent replays it
+ let tc=throneCrumble={e,c,r,t0:performance.now()};
  triggerAppear(`throne-${e}-${c}-${r}`); // womp into view + throne wump sound
  S.busy=true;render();startThroneCrumbleLoop();
  await crateSleep(THRONE_CRUMBLE_MS);
  if(throneCrumble==tc)throneCrumble=null;render()}
-function drawThroneCrumble(t){let tc=throneCrumble;if(!tc)return;let st=throneCrumbleState(t);if(!st)return;
+function drawThroneCrumble(t,tc=throneCrumble){if(!tc)return;let st=throneCrumbleState(t,tc);if(!st)return;
  let[x,y]=cellXY(tc.c,tc.r),cx=x+cell/2,ground=y+cell;
  if(st.phase=='wobble'){let sc=appearScale(`throne-${tc.e}-${tc.c}-${tc.r}`,t)||{sy:1,sx:1,rot:0};
   drawImg(recolor(images.throne,S.colors[tc.e]),cx,y+cell/2,cell*1.02,1,0,null,ground,{...sc,rot:(sc.rot||0)+st.rot});return}
@@ -729,6 +730,35 @@ function drawThroneCrumble(t){let tc=throneCrumble;if(!tc)return;let st=throneCr
   let w=q.s*u*1.55,h=w*img.height/img.width;ctx.save();ctx.globalAlpha=st.alpha;
   ctx.translate(cx+(q.x-360)*u*1.35,ground+(q.y-625)*u);ctx.rotate(q.r);
   ctx.drawImage(img,-w/2,-h/2,w,h);ctx.restore()}}
+// ---- Online visual events: opponent replays Death / throne crumble ----
+// Events arrive via the opponent's fx node (see netFxEmit/netFxReceive).
+// They replay one at a time as overlays at the event cell only — the rest
+// of the hidden board is never revealed. A held Death (losing King) stays
+// in its dead pose until menu/rematch, matching the acting device.
+let remoteFxQueue=[],remoteFxActive=null,remoteFxRaf=0;
+function remoteFxDur(ev){return ev.hold?Infinity:ev.type=='crumble'?THRONE_CRUMBLE_MS:(ev.ms||1900)}
+function queueRemoteFx(ev){if(!ev||!['death','crumble'].includes(ev.type))return;
+ if(!(ev.c>=0&&ev.c<7&&ev.r>=0&&ev.r<11))return;
+ if(ev.type=='death'&&!([0,1].includes(ev.p)&&[0,1,2].includes(ev.i)))return;
+ if(ev.type=='crumble'&&![0,1].includes(ev.e))return;
+ remoteFxQueue.push(ev);startRemoteFxLoop()}
+function clearRemoteFx(){remoteFxQueue.length=0;remoteFxActive=null}
+function startRemoteFxLoop(){if(remoteFxRaf)return;
+ let step=()=>{remoteFxRaf=0;let now=performance.now();
+  if(!remoteFxActive&&remoteFxQueue.length&&!boardHidden&&!passPending&&
+     overlay.classList.contains('hidden')&&S.screen!='menu'){
+   let ev=remoteFxQueue.shift();remoteFxActive={...ev,t0:now};
+   if(ev.type=='crumble')triggerAppear(`throne-${ev.e}-${ev.c}-${ev.r}`)} // womp + throne wump
+  if(remoteFxActive&&now-remoteFxActive.t0>=remoteFxDur(remoteFxActive)+80)remoteFxActive=null;
+  if(!boardHidden&&overlay.classList.contains('hidden')&&S.screen!='menu')draw();
+  if(remoteFxActive||remoteFxQueue.length)remoteFxRaf=requestAnimationFrame(step)};
+ remoteFxRaf=requestAnimationFrame(step)}
+function drawRemoteFx(t,type){let fx=remoteFxActive;if(!fx||fx.type!=type)return;
+ if(type=='crumble'){drawThroneCrumble(t,fx);return}
+ let[x,y]=cellXY(fx.c,fx.r);
+ let pose=_sampleAction('Death',Math.min((t-fx.t0)/1000,1.9)); // fall + hold, never loops
+ drawChar(fx.p,fx.i,S.chars[fx.p][fx.i],x+cell/2,y+cell*1.02,
+  {poseOverride:{...pose,action:'Death'},forced:{sx:1,sy:1,rot:0,alpha:1}})}
 const CRATE_LAUNCH_MS=680,CRATE_DECLINE_MS=340,CRATE_OPEN_MS=2000,CRATE_FLOAT_MS=1600; // launch+land wump; Jacob's 2s open reveal, then 1.6s floating loop
 const crateSleep=ms=>new Promise(res=>setTimeout(res,ms));
 function startCrateLoop(){if(crateRaf)return;let step=()=>{crateRaf=0;if(!crateEnc)return;
@@ -875,7 +905,7 @@ function goMainMenu(){let keep={};try{keep={names:Array.isArray(S.names)?S.names
   colors:Array.isArray(S.colors)?S.colors.slice(0,2):null,memory:!!S.memory,
   movement:['anywhere','straight','adjacent'].includes(S.movement)?S.movement:'anywhere'}}catch(e){}
  flowEpoch++; // invalidate walk/crate/capture/etc. callbacks still in flight
- crateEnc=null;throneCrumble=null;popupCb=null;appearAnims.clear();removeAnims.length=0;deathHold.clear();charOneShot.clear();
+ crateEnc=null;throneCrumble=null;clearRemoteFx();popupCb=null;appearAnims.clear();removeAnims.length=0;deathHold.clear();charOneShot.clear();
  passPending=null;clearPassTimer();recoveryPending=false;boardHidden=false;clearFadeSnapshot();
  S=newState();if(keep.names&&keep.names.length==2)S.names=keep.names;
  if(keep.colors&&keep.colors.length==2)S.colors=keep.colors;
@@ -883,7 +913,7 @@ function goMainMenu(){let keep={};try{keep={names:Array.isArray(S.names)?S.names
  passOverlay.classList.add('hidden');overlay.classList.remove('passMode');currentGameId=null;currentGameCreatedAt=0;currentGameDeleted=false;
  suppressFade=true;
  try{menu()}catch(e){try{console.error('Inverse Dimensions menu reset:',e)}catch(_){}
-  statusEl.textContent='Remastered \u2014 placeholder build';controls.innerHTML='';
+  statusEl.textContent='Remastered';controls.innerHTML='';
   card.innerHTML=`<h2>Inverse Dimensions Remastered</h2><p>Same game, fresh art. Pieces visibly walk now.</p><div class="row"><button onclick="startNames()">New Game</button><button onclick="rules()">Game Rules</button><button onclick="saveLoad()">Saved Games</button><button onclick="settings()">Settings</button></div>`;
   overlay.classList.remove('hidden')}
  suppressFade=false;clearFadeSnapshot();
@@ -1568,8 +1598,8 @@ let w=S.chars[e][wIdx],a=S.chars[p][charIdx],wc=w.c,wr=w.r,ac=a.c,ar=a.r;
   // on the opponent's turn, where the device really does change hands.)
   S.respawn={player:p,charIdx,after:respawnAfter};S.screen='respawn';S.viewer=S.mode=='bot'?0:S.mode=='online'&&typeof NET!='undefined'&&NET?NET.me:p;render()})}
 function throneCaptured(p,afterCapture=null,hasCapture=false){let e=enemy(p);S.lives[e]--;
- if(S.lives[e]<=0){S.winner=p;S.screen='win';deathHold.add(e+'-0'); // Jacob: losing King plays Death
-  playCharOneShot(e,0,'Death',DEATH_MS);render();
+ if(S.lives[e]<=0){S.winner=p;S.screen='win'; // Jacob: losing King plays Death
+  playDeath(e,0,DEATH_MS,{hold:true});render();
   setTimeout(()=>{if(S.screen=='win'&&S.winner==p)popup('Throne taken!',`${S.names[e]} has lost their last life.`,'Victory!',render)},DEATH_MS);return}
  popup('Throne taken!',`${S.names[p]} discovered a Throne! ${S.names[e]} has lost 1 life and must sacrifice a Warden.`,'Sacrifice',()=>{
   passScreen(e,()=>{S.sacrifice={player:e,afterCapture,hasCapture};S.screen='sacrifice';S.viewer=S.mode=='bot'?0:S.mode=='online'&&typeof NET!='undefined'&&NET?NET.me:e;
@@ -1681,7 +1711,10 @@ function _blendPose(a,b,u){let pose={},ids=new Set([...Object.keys(a.pose),...Ob
 const charOneShot=new Map(); // key p-i -> {action,started} throne leap/get-out
 const deathHold=new Set(); // p-i keys holding Jacob's Death pose (Character Animations316) until removed/respawned
 const DEATH_MS=1900; // authored fall ends ~1.15s; hold the dead pose a beat (full file duration is 5s)
-function playDeath(p,i,ms=DEATH_MS){deathHold.add(p+'-'+i);return playCharOneShot(p,i,'Death',ms)}
+function playDeath(p,i,ms=DEATH_MS,opts={}){deathHold.add(p+'-'+i);
+ let ch=S.chars[p][i];
+ if(typeof netFxEmit=='function'&&ch&&ch.c>=0)netFxEmit('death',{p,i,c:ch.c,r:ch.r,ms,hold:!!opts.hold}); // online opponent replays it
+ return playCharOneShot(p,i,'Death',ms)}
 function onOwnThrone(p,ch){return ch&&ch.c>=0&&ch.r>=0&&S.thrones[p][key(ch.c,ch.r)]!==undefined}
 function playCharOneShot(p,i,action,durMs){let k=p+'-'+i,dur=durMs||(CHAR_ANIM.actions[action]?.d||1)*1000;
  charOneShot.set(k,{action,started:performance.now()});render();
@@ -1847,6 +1880,7 @@ function draw(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.height);c
   for(let k of S.walls[p]){if(!mine&&!revealAll&&!S.discoveredWalls[viewer].has(k))continue;
    let[c,r]=parse(k),[x,y]=cellXY(c,r);drawImg(wallImg(S.colors[p]),x+cell/2,y+cell/2,cell*.95,1,0,`wall-${p}-${c}-${r}`,y+cell)}
   if(mine||revealAll){for(let k of Object.keys(S.thrones[p])){let[c,r]=parse(k),[x,y]=cellXY(c,r);
+     if(remoteFxActive&&remoteFxActive.type=='crumble'&&remoteFxActive.e==p&&remoteFxActive.c==c&&remoteFxActive.r==r)continue; // crumble overlay replaces it
      drawImg(recolor(images.throne,S.colors[p]),x+cell/2,y+cell/2,cell*1.02,1,0,`throne-${p}-${c}-${r}`,y+cell)}
    for(let[k,type]of Object.entries(S.crates[p])){let[c,r]=parse(k),[x,y]=cellXY(c,r);
      if(S.screen=='setup'&&p==viewer)drawCrateAnim(x,y,type,'floating',t/1000+(c*7+r)*.31,{animKey:`crate-${p}-${c}-${r}`});
@@ -1861,9 +1895,10 @@ function draw(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.height);c
   drawImg(wallImg(S.colors[enemy(viewer)]),x+cell/2,y+cell/2,cell*.95,1,0,k,y+cell)}
  for(let p of[0,1])if(S.portals[p]){let[x,y]=cellXY(...S.portals[p]);drawPortal(x+cell/2,y+cell/2,t,`portal-${p}`)}
  if(S.pendingPortal&&S.screen=='portal'){let[x,y]=cellXY(...S.pendingPortal);drawPortal(x+cell/2,y+cell/2,t,`portal-${S.setupPlayer}`)}
- drawThroneCrumble(t);
+ drawThroneCrumble(t);drawRemoteFx(t,'crumble');
  // pieces
  for(let p of[0,1])for(let i=0;i<3;i++){let ch=S.chars[p][i];if(ch.sacrificed||ch.c<0)continue;
+  if(remoteFxActive&&remoteFxActive.type=='death'&&remoteFxActive.p==p&&remoteFxActive.i==i)continue; // remote Death ghost is showing instead
   if(removeAnims.some(a=>a.suppress==`piece-${p}-${i}`))continue; // removal ghost is showing instead
   if(i==0){ // King: dual copies on portals for owner, neither for opponent,
    // capturer hidden on sacrifice screen; fading copy while stepping on/off.
@@ -1899,6 +1934,7 @@ function draw(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.height);c
   else if(a.kind=='crate')drawCrateAnim(x,y,a.type,a.action||'closed',(a.sec||0)+(a.action?(t-a.t0)/1000:0),{hideItem:false,forced:sc});
   else if(a.kind=='portal')drawPortal(x+cell/2,y+cell/2,t,null,sc);
   else if(a.kind=='piece'){drawChar(a.p,a.idx,S.chars[a.p][a.idx],x+cell/2,y+cell*1.02,{forced:sc})}}
+ drawRemoteFx(t,'death');
  drawEncounterCrate(t);
  if(S.screen=='win'&&!S.final){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.font=`${cell*.62}px 'UnifrakturMaguntia','Old English Text MT',serif`;ctx.textAlign='center';ctx.textBaseline='middle';
@@ -1940,7 +1976,7 @@ function render(){syncMusic();scheduleAutosave();let sig=S.screen+'|'+(S.final?1
  let add=(label,fn,opts={})=>{let b=document.createElement('button');b.textContent=label;b.onclick=fn;
    if(opts.disabled)b.disabled=true;if(opts.sel)b.className='sel';if(opts.cls)b.classList.add(opts.cls);
    controls.appendChild(b);return b};
- if(S.screen=='menu'){statusEl.textContent='Remastered — placeholder build';return}
+ if(S.screen=='menu'){statusEl.textContent='Remastered';return}
  if(S.screen=='portal'){let p=S.setupPlayer;statusEl.textContent=`${S.names[p]}: place Portal on ${S.names[enemy(p)]}'s side`;
   add('Confirm Portal Placement',()=>confirmPortal(p),{disabled:!S.pendingPortal});return}
  if(S.screen=='portalWait'){statusEl.textContent=`Portal placed — waiting for ${S.names[enemy(S.setupPlayer)]} to place their Portal…`;
@@ -2210,10 +2246,22 @@ function botBeliefStep(c,r,idx){ // step check using ONLY bot-known info
 function botForget(){let k=S.chars[BOT][0],here=k.c>=0?key(k.c,k.r):null;
  for(let kk of[...S.botSeen])if(kk!=here&&Math.random()<.12)S.botSeen.delete(kk);
 } // discovered/?-Walls are never forgotten: re-bumping one looks broken
+function botMayGuess(){ // Jacob, Dec 29: no guessing early. The bot may
+ // Guess Throne only once its opponent has found at least half of the
+ // bot's spaces AND half of the bot's Walls, or once 2 of the bot's
+ // Thrones are gone.
+ if(3-Object.keys(S.thrones[BOT]||{}).length>=2)return true;
+ let found=new Set(),portal=S.portals[BOT]?key(S.portals[BOT][0],S.portals[BOT][1]):null;
+ for(let set of[S.seenSpaces&&S.seenSpaces[0],S.visited&&S.visited[0],
+                S.discoveredWalls[0],S.uncertainWalls[0]])
+  if(set)for(let k of set){let[c,r]=parse(k);if(r>5&&k!=portal)found.add(k)}
+ let wallsFound=[...S.discoveredWalls[0]].filter(k=>parse(k)[1]>5).length;
+ return found.size>=Math.ceil(COLS*5/2)&&wallsFound>=5}
 async function botTakeTurn(state,ep){let guard=0,botAvoid=new Set(),botPatrolled=false;
  if(S.actions==S.lives[BOT]*2)botForget(); // human-like memory, once per turn
- // Occasional Guess Throne before moving: a space it has never seen.
- if(S.actions==S.lives[BOT]*2&&Math.random()<.14){
+ // Occasional Guess Throne before moving: a space it has never seen,
+ // and only once botMayGuess() allows it (see above).
+ if(S.actions==S.lives[BOT]*2&&botMayGuess()&&Math.random()<.14){
   let cells=[];for(let r=0;r<5;r++)for(let c=0;c<COLS;c++)
    if(!S.botSeen.has(key(c,r))&&!S.discoveredWalls[BOT].has(key(c,r))&&!S.uncertainWalls[BOT].has(key(c,r)))cells.push([c,r]);
   if(cells.length){S.guess=true;spendAction();render();
@@ -2309,7 +2357,7 @@ async function netFetch(path,opts={}){let r=await fetch(NET_BASE+NET.code+path+'
 async function netGetRoom(){let r=await fetch(NET_BASE+NET.code+'.json');
  if(!r.ok)throw new Error('Online error '+r.status);
  NET.etag=r.headers.get('ETag');return r.json()}
-function netPayload(){let o=serialize();o.mode='online';o.viewer=netActor()??NET.me;o.selected=0;
+function netPayload(){let o=serialize();o.mode='online';o.viewer=netActor()??NET.me;o.selected=0;o.fxEpoch=NET.fxEpoch||0;
  if(o.sacrifice){let e=o.sacrifice.player,p=enemy(e),king=S.chars[p][0];
   let wIdx=S.chars[e].findIndex((w,i)=>i>0&&!w.sacrificed&&w.c==king.c&&w.r==king.r);
   o.sacrifice={player:e,hasCapture:!!o.sacrifice.hasCapture,
@@ -2321,6 +2369,29 @@ function netSetupData(){let me=NET.me;
  return{stage:S.screen=='portalWait'?'portalDone':S.screen=='setupWait'?'locked':S.screen,
   portal:S.portals[me],walls:[...S.walls[me]],thrones:S.thrones[me],crates:S.crates[me],
   chars:S.chars[me],order:(S.setupThroneOrder||[])[me]||[],name:S.names[me],color:S.colors[me],at:Date.now()}}
+// Visual events (Death / throne crumble): each device writes only its own
+// fx node, like setup; the opponent polls it with the room and replays
+// unseen events as overlays. Epoch increments on rematch so a late event
+// from the finished game never replays in the new one.
+let netFxOut=[],netFxSeen=new Set(),netFxSeq=0;
+function netFxEmit(type,data){if(!netIsOnline())return null;
+ let ev={id:NET.me+'-'+Date.now().toString(36)+'-'+(++netFxSeq)+'-'+Math.random().toString(36).slice(2,8),
+  type,by:NET.me,at:Date.now(),epoch:NET.fxEpoch||0,...data};
+ netFxSeen.add(ev.id);
+ netFxOut=[...netFxOut.filter(e=>Date.now()-e.at<30000),ev].slice(-12);
+ netFxPush();return ev}
+async function netFxPush(){if(!netIsOnline())return;
+ try{await netFetch('/fx/p'+NET.me,{method:'PUT',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({data:netEnc(JSON.stringify(netFxOut),NET.code)})})}catch(e){}}
+function netFxReceive(room){let node=room&&room.fx&&room.fx['p'+enemy(NET.me)];
+ if(!node||!node.data)return;let evs;
+ try{evs=JSON.parse(netDec(node.data,NET.code))}catch(e){return}
+ if(!Array.isArray(evs))return;
+ for(let ev of evs){if(!ev||!ev.id||netFxSeen.has(ev.id))continue;
+  netFxSeen.add(ev.id);
+  if((ev.epoch||0)!==(NET.fxEpoch||0))continue; // from a finished game
+  if(Date.now()-(ev.at||0)>20000)continue; // too stale to replay (rejoin)
+  queueRemoteFx(ev)}}
 async function netPushSetup(force){if(!netIsOnline()||!netInSetup())return;
  let body={data:netEnc(JSON.stringify(netSetupData()),NET.code)},hash=netHash(body);
  if(!force&&hash===NET.setupHash)return;NET.setupHash=hash;
@@ -2354,9 +2425,11 @@ function netMergeOpponentSetup(room){let node=room&&room.setup&&room.setup['p'+e
 async function netRematch(){if(!netIsOnline())return;
  let keep={names:S.names.slice(),colors:S.colors.slice(),memory:S.memory,movement:S.movement};
  S=newState();S.mode='online';S.names=keep.names;S.colors=keep.colors;S.memory=keep.memory;S.movement=keep.movement;
- NET.started=true;NET.setupHash=null;NET.hash=null;deathHold.clear();charOneShot.clear();crateEnc=null;throneCrumble=null;
+ NET.started=true;NET.setupHash=null;NET.hash=null;NET.fxEpoch=(NET.fxEpoch||0)+1;netFxOut=[];
+ deathHold.clear();charOneShot.clear();crateEnc=null;throneCrumble=null;clearRemoteFx();
  hideCard();portalSetup(NET.me);
  try{await netFetch('/setup',{method:'DELETE'})}catch(e){} // clear both stale setups
+ try{await netFetch('/fx',{method:'DELETE'})}catch(e){} // clear both stale visual events
  NET.seq++;let payload=netPayload();NET.hash=netHash(payload);
  try{let r=await fetch(NET_BASE+NET.code+'/state.json',{method:'PUT',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({code:'ID'+NET.code,version:NET.seq,actor:NET.me,phase:'rematch',by:NET.me,at:Date.now(),
@@ -2389,7 +2462,7 @@ function netRevive(o){undoClear();let keepSel=S.selected;
  if(!S.seenSpaces)S.seenSpaces=[new Set(S.visited[0]||[]),new Set(S.visited[1]||[])];
  if(!S.setupThroneOrder)S.setupThroneOrder=[Object.keys(S.thrones[0]||{}),Object.keys(S.thrones[1]||{})];
  if(!S.setupLocked)S.setupLocked=[false,false];
- S.mode='online';S.viewer=NET.me;S.anim=null;S.busy=false;
+ S.mode='online';S.viewer=NET.me;S.anim=null;S.busy=false;NET.fxEpoch=o.fxEpoch||0;
  S.selected=netActor()==NET.me?keepSel:0;
  if(S.screen=='setup')syncSetupChars(S.setupPlayer);
  if(S.sacrifice&&S.sacrifice.capture){let c=S.sacrifice.capture;
@@ -2399,6 +2472,7 @@ function netRevive(o){undoClear();let keepSel=S.selected;
 async function netPoll(){if(!NET)return;
  try{let room=await netGetRoom();if(!room||!room.meta){netBanner('Room closed.');return}
   NET.presence=room.presence||{};
+  if(NET.started&&!netInSetup())netFxReceive(room); // opponent Death/crumble overlays
   if(room.meta.guestName&&NET.me==0&&!NET.started){
    NET.started=true;NET.seq=Math.max(NET.seq,(room.state&&(room.state.version||room.state.seq))||0);S.names[1]=room.meta.guestName;
    if(room.meta.guestColor)S.colors[1]=room.meta.guestColor;
@@ -2419,7 +2493,7 @@ async function netPoll(){if(!NET)return;
 function netApply(st){let before=S.chars.map(cs=>cs.map(c=>c.c+','+c.r));
  NET.applying=true;
  try{let o=JSON.parse(netDec(st.data,NET.code));netRevive(o);
-  if(st.phase=='rematch'){NET.setupHash=null;portalSetup(NET.me);netPushSetup(true)} // same room/players, no rejoin
+  if(st.phase=='rematch'){NET.setupHash=null;netFxOut=[];clearRemoteFx();portalSetup(NET.me);netPushSetup(true)} // same room/players, no rejoin
   NET.seq=st.version||st.seq;NET.hash=netHash(netPayload());NET.started=true;
   render();
   S.chars.forEach((cs,p)=>cs.forEach((c,i)=>{
@@ -2450,7 +2524,7 @@ function netStartLoops(){clearInterval(NET.pollTimer);
  NET.pollTimer=setInterval(()=>{netPoll();netPresence()},NET_POLL_MS);
  netPresence();netBanner()}
 function netLeave(){if(NET){clearInterval(NET.pollTimer);clearTimeout(NET.pushTimer)}
- NET=null;netBanner()}
+ NET=null;clearRemoteFx();netBanner()}
 window.startOnlineMode=()=>{passPending=null;recoveryPending=false;
  boardHidden=false;passOverlay.classList.add('hidden');
  let keep={movement:S.movement,names:S.names.slice(),colors:S.colors.slice()};
@@ -2567,6 +2641,6 @@ cv.addEventListener('pointerdown',e=>{
  if(netIsOnline()&&!netMyTurn()){e.stopImmediatePropagation();e.preventDefault()}},
  true);
 
-window.IDG={get NET(){return NET},netActor,netMyTurn,netPoll,netPush,netPushSetup,netMergeOpponentSetup,netCheckSetupProgress,confirmPortal,netRematch,playAgain,get S(){return S},PALETTES,STYLES,get appearance(){return appearance},get settingsTab(){return settingsTab},applyAppearance,currentPalette,APPEARANCE_KEY,newState,randomSetup,lockSetup,placeSetupPiece,placeSetupCrate,syncSetupChars,throneOrder,setupTask,setupComplete,layoutSetup,bfs,validStep,serialize,deserialize,render,menu,appearAnims,triggerAppear,appearScale,APPEAR_MS,removeAnims,triggerRemove,animateRemove,removeScale,REMOVE_MS,capturedFlow,resolveLanding,draw,FADE_MS,takeSnapshot,wallImg,get crateEnc(){return crateEnc},crateEncounter,crateOpenPosition,CRATE_LAUNCH_MS,CRATE_DECLINE_MS,CRATE_OPEN_MS,CRATE_FLOAT_MS,CRATE_ANIM,crateImages,drawCrateAnim,_sampleCrate,passScreen,confirmPass,spendAction,kingBump,enemyKingAccounted,clearUncertain,sideOf,walkPath,checkPortalCapture,portalCells,isPortalCell,otherPortal,kingOnPortal,onPortal,pieceOccupies,kingDrawCells,kingDrawEntries,triggerPortalFade,portalFadeState,PORTAL_FADE_MS,get portalFade(){return portalFade},tileFill,PLAYER_COLORS,YELLOW_HEX,nomansColor,pickPlayerColor,tileColors,playActionSound,actionPitchSemis,actionSoundPlan,ACTION_BASE_SEMIS,ACTION_STEP_SEMIS,ACTION_MAX_SEMIS,playWump,WUMP_ITEMS,WUMP_PITCH_SEMIS,WUMP_VOLUME,playChestOpen,chestSoundPlan,CHEST_PITCH_SEMIS,wumpItemForAppear,wumpItemForRemove,get soundPrefs(){return soundPrefs},get gamePrefs(){return gamePrefs},PASS_DELAY_MS,passRemainingMs,sfxIsMuted,musicIsMuted,applyPlatform,get musicEl(){return musicEl},syncMusic,musicShouldPlay,musicTargetVolume,MUSIC_SCREENS,MUSIC_LEVEL,get musicLevel(){return musicLevel},get musicWanted(){return musicWanted},get musicUnlocked(){return musicUnlocked},get musicError(){return musicError},showRecovery,uiWatchdog,goMainMenu,get flowEpoch(){return flowEpoch},get passPending(){return passPending},get boardHidden(){return boardHidden},doEndTurn,updateEndTurnOverlay,updateCenterPrompt,get recoveryPending(){return recoveryPending},get lastRecoveryError(){return lastRecoveryError},CHAR_ANIM,charAnimState,charPose,charDesired,drawChar,onOwnThrone,playCharOneShot,charOneShot,get throneCrumble(){return throneCrumble},playThroneCrumble,throneCrumbleState,THRONE_WOBBLE_MS,THRONE_CRUMBLE_MS,isBotActing,botKick,botChooseMove,canUndo,doUndo,undoClear,get undoStack(){return undoStack},undoStepEligible,botBeliefStep,botForget,botHumanKingVisible,effectiveViewer,listSavedGames,loadSavedGame,deleteSavedGame,flushAutosave,scheduleAutosave,gameTitleFor,migrateOldSlots,get currentGameId(){return currentGameId},get botBusy(){return botBusy},_sampleAction,_blendPose,_completeOrder,playDeath,deathHold,DEATH_MS};
+window.IDG={get NET(){return NET},netActor,netMyTurn,netPoll,netPush,netPushSetup,netFxEmit,netFxReceive,queueRemoteFx,clearRemoteFx,get remoteFxActive(){return remoteFxActive},get remoteFxQueue(){return remoteFxQueue},netMergeOpponentSetup,netCheckSetupProgress,confirmPortal,netRematch,playAgain,get S(){return S},PALETTES,STYLES,get appearance(){return appearance},get settingsTab(){return settingsTab},applyAppearance,currentPalette,APPEARANCE_KEY,newState,randomSetup,lockSetup,placeSetupPiece,placeSetupCrate,syncSetupChars,throneOrder,setupTask,setupComplete,layoutSetup,bfs,validStep,serialize,deserialize,render,menu,appearAnims,triggerAppear,appearScale,APPEAR_MS,removeAnims,triggerRemove,animateRemove,removeScale,REMOVE_MS,capturedFlow,resolveLanding,draw,FADE_MS,takeSnapshot,wallImg,get crateEnc(){return crateEnc},crateEncounter,crateOpenPosition,CRATE_LAUNCH_MS,CRATE_DECLINE_MS,CRATE_OPEN_MS,CRATE_FLOAT_MS,CRATE_ANIM,crateImages,drawCrateAnim,_sampleCrate,passScreen,confirmPass,spendAction,kingBump,enemyKingAccounted,clearUncertain,sideOf,walkPath,checkPortalCapture,portalCells,isPortalCell,otherPortal,kingOnPortal,onPortal,pieceOccupies,kingDrawCells,kingDrawEntries,triggerPortalFade,portalFadeState,PORTAL_FADE_MS,get portalFade(){return portalFade},tileFill,PLAYER_COLORS,YELLOW_HEX,nomansColor,pickPlayerColor,tileColors,playActionSound,actionPitchSemis,actionSoundPlan,ACTION_BASE_SEMIS,ACTION_STEP_SEMIS,ACTION_MAX_SEMIS,playWump,WUMP_ITEMS,WUMP_PITCH_SEMIS,WUMP_VOLUME,playChestOpen,chestSoundPlan,CHEST_PITCH_SEMIS,wumpItemForAppear,wumpItemForRemove,get soundPrefs(){return soundPrefs},get gamePrefs(){return gamePrefs},PASS_DELAY_MS,passRemainingMs,sfxIsMuted,musicIsMuted,applyPlatform,get musicEl(){return musicEl},syncMusic,musicShouldPlay,musicTargetVolume,MUSIC_SCREENS,MUSIC_LEVEL,get musicLevel(){return musicLevel},get musicWanted(){return musicWanted},get musicUnlocked(){return musicUnlocked},get musicError(){return musicError},showRecovery,uiWatchdog,goMainMenu,get flowEpoch(){return flowEpoch},get passPending(){return passPending},get boardHidden(){return boardHidden},doEndTurn,updateEndTurnOverlay,updateCenterPrompt,get recoveryPending(){return recoveryPending},get lastRecoveryError(){return lastRecoveryError},CHAR_ANIM,charAnimState,charPose,charDesired,drawChar,onOwnThrone,playCharOneShot,charOneShot,get throneCrumble(){return throneCrumble},playThroneCrumble,throneCrumbleState,THRONE_WOBBLE_MS,THRONE_CRUMBLE_MS,isBotActing,botKick,botMayGuess,botChooseMove,canUndo,doUndo,undoClear,get undoStack(){return undoStack},undoStepEligible,botBeliefStep,botForget,botHumanKingVisible,effectiveViewer,listSavedGames,loadSavedGame,deleteSavedGame,flushAutosave,scheduleAutosave,gameTitleFor,migrateOldSlots,get currentGameId(){return currentGameId},get botBusy(){return botBusy},_sampleAction,_blendPose,_completeOrder,playDeath,deathHold,DEATH_MS};
 applyPlatform();Promise.all([loadImages(),loadCharImages(),loadCrateImages()]).then(()=>{menu();render();startCharLoop()});
 </script></body></html>
