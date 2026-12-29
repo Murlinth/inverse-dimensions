@@ -179,7 +179,9 @@ html[data-style="banner"] canvas{border:3px solid var(--p-accent);border-radius:
 .home-throne{left:8%;top:7%;width:clamp(82px,16vw,145px);--dur:5.8s;--drift:9px;--tilt:2deg}
 .home-wall{right:8%;top:8%;width:clamp(82px,16vw,145px);--dur:5.4s;--drift:10px;--tilt:-2deg}
 .home-portal{left:50%;top:36%;width:clamp(130px,27vw,235px);margin-left:clamp(-117px,-13.5vw,-65px);z-index:1;opacity:.92;--dur:6.4s;--drift:7px;--tilt:1.5deg}
-.home-portal .home-puff{position:absolute;left:12%;bottom:-4%;width:34%;animation:homeFloat 3.8s ease-in-out infinite alternate}
+.home-portal .home-puff{position:absolute;bottom:-9%;width:37%;transform:translate(-50%,0) scale(.8);animation:homePuff 4.8s linear infinite;will-change:transform}
+.home-portal .home-puff.rev{animation-direction:reverse}
+@keyframes homePuff{0%{transform:translate(-50%,0) rotate(0deg) scale(.65)}25%{transform:translate(-50%,5%) rotate(90deg) scale(1)}50%{transform:translate(-50%,0) rotate(180deg) scale(.65)}75%{transform:translate(-50%,-4%) rotate(270deg) scale(.4)}100%{transform:translate(-50%,0) rotate(360deg) scale(.65)}}
 .home-asset canvas{display:block;width:100%;height:auto;background:transparent;border:0;clip-path:none;box-shadow:none}
 .home-king,.home-warden,.home-crate{filter:none} /* canvas alpha is rectangular: drop-shadow would paint a brown tile behind them */
 .home-crate{width:clamp(112px,21vw,180px);--dur:4.9s;--drift:10px;--tilt:3deg}
@@ -1110,8 +1112,9 @@ function uiWatchdog(){try{syncMusic(); // safety net for any screen-change path
 let homeView='title',homePanTimer=0,saveLoadReturn='game';
 function homeAssetSrc(name,color){try{if(color&&images[name])return (name=='wall'?wallImg(color):recolor(images[name],color)).toDataURL()}catch(e){}return 'data:image/png;base64,'+IMG[name]}
 function crateAssetSrc(name){return 'data:image/png;base64,'+CRATE_ANIM.images[name][4]}
-// Title King/Warden walk toward the center (King right, Warden left) using
-// Jacob's real walk cycles; crates render through the real crate rig
+// Title King/Warden walk toward the center (King Walk Right, Warden Walk
+// Left, both unmirrored as authored; Warden shield on his front/left side
+// via shieldSide) using Jacob's real walk cycles; crates render through the real crate rig
 // (lid/item/box/latches in authored order) instead of hand-stacked images,
 // which looked broken (missing latches, squashed box, item barely peeking).
 let homeAnimRaf=0;
@@ -1120,7 +1123,7 @@ function drawHomeAssets(now){
   let g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
   let king=cv.dataset.homeChar=='king';
   drawChar(king?0:1,king?0:1,{c:0,r:0},king?170:198,434,{context:g,size:390,kind:king?'king':'warden',
-   color:S.colors[king?0:1],flip:king?1:-1,forced:null,
+   color:S.colors[king?0:1],flip:1,shieldSide:king?1:-1,forced:null,
    poseOverride:{..._sampleAction(king?'Walk Right':'Walk Left',now/1000+(king?0:.31)),action:king?'Walk Right':'Walk Left'}})}
  for(let cv of homeStage.querySelectorAll('canvas[data-home-crate]')){
   let g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);
@@ -1142,7 +1145,7 @@ function menu(){passPending=null;recoveryPending=false;boardHidden=false;passOve
  overlay.classList.add('hidden');homeOverlay.classList.remove('hidden','leaving');
  homeStage.innerHTML=`
   <div class="home-title"><h2>Inverse Dimensions</h2><div class="home-sub">Remastered</div></div>
-  <div class="home-asset home-portal" data-home-asset="portal"><img alt="" src="${homeAssetSrc('portal')}"><img class="home-puff" alt="" src="${homeAssetSrc('puff')}"></div>
+  <div class="home-asset home-portal" data-home-asset="portal"><img alt="" src="${homeAssetSrc('portal')}">${Array.from({length:9},(_,k)=>`<img class="home-puff${k%2?' rev':''}" alt="" src="${homeAssetSrc('puff')}" style="left:${k*12.5}%;animation-delay:${(-k*1.3).toFixed(2)}s">`).join('')}</div>
   <div class="home-asset home-throne" data-home-asset="throne"><img alt="" src="${homeAssetSrc('throne',S.colors[0])}"></div>
   <div class="home-asset home-wall" data-home-asset="wall"><img alt="" src="${homeAssetSrc('wall',S.colors[1])}"></div>
   <div class="home-asset home-king" data-home-asset="king"><canvas data-home-char="king" width="360" height="440"></canvas></div>
@@ -1985,10 +1988,11 @@ function drawChar(p,i,ch,cx,bottomY,opts={}){let now=performance.now();
   g.restore()}
  g.restore();
  if(i>0&&action!='Death'){ // Warden shield, front, follows wump (hidden while dead)
+  let shieldSide=opts.shieldSide||flip; // title Warden: shield front/left without mirroring him
   if(opts.context){let sh=recolor(images.shield,color),h=size*.42,w=h*sh.width/sh.height;
-   g.save();g.translate(cx+size*.28*flip,bottomY-size*.3);g.rotate(rot);g.scale(flip,1);
+   g.save();g.translate(cx+size*.28*shieldSide,bottomY-size*.3);g.rotate(rot);g.scale(shieldSide,1);
    g.drawImage(sh,-w/2,-h/2,w,h);g.restore()}
-  else drawImg(recolor(images.shield,color),cx+cell*.28*flip,bottomY-cell*.3,cell*.42,flip,rot,
+  else drawImg(recolor(images.shield,color),cx+cell*.28*shieldSide,bottomY-cell*.3,cell*.42,shieldSide,rot,
    null,bottomY,opts.forced||null)}}
 let charRaf=0;
 function startCharLoop(){if(charRaf)return;let step=()=>{charRaf=requestAnimationFrame(step);
