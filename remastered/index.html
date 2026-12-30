@@ -146,16 +146,16 @@ html[data-style="banner"] canvas{border:3px solid var(--p-accent);border-radius:
 
 /* Landscape (Jacob, Dec 29): board uses most of the screen; title, status
    and buttons live in a compact right-hand rail. Portrait unchanged. */
-#app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto minmax(0,1fr);justify-items:center}
+#app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto minmax(0,1fr);justify-items:center}
 #controls{align-self:start;height:auto}
 #boardWrap{height:100%;min-height:0}
 #app>h1{grid-area:title}#titleRule{grid-area:rule}#status{grid-area:status}
-#controls{grid-area:controls}#boardWrap{grid-area:board}
-#app{grid-template-areas:"title" "rule" "status" "controls" "board"}
+#controls{grid-area:controls}#boardWrap{grid-area:board}#tutorialBar{grid-area:tutorial}
+#app{grid-template-areas:"title" "rule" "status" "tutorial" "controls" "board"}
 @media (min-aspect-ratio:21/20){
  #app{grid-template-columns:minmax(0,1fr) clamp(168px,24vw,238px);
-  grid-template-rows:auto auto auto minmax(0,1fr);
-  grid-template-areas:"board title" "board rule" "board status" "board controls";
+  grid-template-rows:auto auto auto auto minmax(0,1fr);
+  grid-template-areas:"board title" "board rule" "board status" "board tutorial" "board controls";
   padding:6px;gap:6px;align-items:start;justify-items:stretch}
  #boardWrap{width:100%;height:100%;min-width:0}
  #app>h1{font-size:clamp(20px,3.2vw,31px);line-height:1.02;text-align:center;padding:2px 4px 0}
@@ -216,10 +216,39 @@ button.back-btn{position:fixed;top:max(10px,env(safe-area-inset-top));left:max(1
 @media (max-aspect-ratio:3/4){.home-title{top:12%}.home-start{top:63%}.home-king{left:2%;top:39%}.home-warden{right:2%;top:39%}.home-throne{left:3%;top:4%}.home-wall{right:3%;top:4%}.home-crate-heart{left:5%;bottom:5%}.home-crate-skull{right:5%;bottom:5%}}
 @media (min-aspect-ratio:21/20){.home-title{top:3%}.home-title h2{font-size:clamp(42px,11vh,82px)}.home-title .home-sub{font-size:clamp(20px,4.5vh,34px);margin-top:2px}.home-start{top:84%;font-size:clamp(36px,9vh,58px)}.home-portal{top:34%;width:min(20vw,31vh);margin-left:min(-10vw,-15.5vh)}.home-king{left:12%;top:36%;width:min(15vw,25vh)}.home-warden{right:12%;top:36%;width:min(15vw,25vh);margin-top:calc(min(15vw,25vh)/-2)}.home-throne{left:6%;top:5%;width:min(12vw,20vh)}.home-wall{right:6%;top:5%;width:min(12vw,20vh)}.home-crate{width:min(16vw,27vh)}.home-crate-heart{left:20%;bottom:3%}.home-crate-skull{right:20%;bottom:3%}}
 @media (prefers-reduced-motion:reduce){.home-asset,.home-portal .home-puff,.home-start,.menu-bars button{animation:none!important}#homeStage{transition:none!important}}
+
+/* ---- Interactive How to Play (Jacob, Dec 30): scripted board lessons,
+   basics then everything, timeline to skip/review. Panel sits between
+   controls and board in portrait, in the right rail in landscape. ---- */
+#tutorialBar{display:none;width:100%;max-width:900px;background:var(--p-panel);color:var(--p-text);border:3px solid var(--p-border);padding:8px 12px;text-align:left;transition:background .25s ease,color .25s ease,border-color .25s ease}
+body.tutorial #tutorialBar{display:block}
+.tut-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.tut-section{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--p-muted)}
+.tut-title{font-family:'UnifrakturMaguntia','Old English Text MT','Times New Roman',serif;font-size:clamp(22px,4vw,30px);line-height:1.05;color:var(--p-title)}
+.tut-progress{height:8px;background:color-mix(in srgb,var(--p-border) 35%,transparent);margin:6px 0;overflow:hidden}
+.tut-progress i{display:block;height:100%;background:var(--p-highlight);transition:width .3s ease}
+.tut-text{margin:4px 0 8px;font-size:16px;line-height:1.35}
+.tut-timeline{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}.tut-timeline::-webkit-scrollbar{display:none}
+button.tut-chip{flex:none;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;font-size:13px;clip-path:none!important;border-radius:999px}
+button.tut-chip.current{background:var(--p-highlight);color:var(--p-highlight-text);border-color:var(--p-highlight)}
+button.tut-chip.done{opacity:.82}
+.tut-chip-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--p-panel);color:var(--p-text);font-size:12px;font-weight:700}
+@media (min-aspect-ratio:21/20){
+ body.tutorial #app>h1,body.tutorial #titleRule{display:none}
+ #tutorialBar{max-height:54dvh;overflow-y:auto}
+ .tut-title{font-size:23px}
+ .tut-text{font-size:15px}
+ .tut-timeline{flex-wrap:wrap;overflow-x:visible}
+}
+@media (max-aspect-ratio:21/20){
+ body.tutorial #app>h1,body.tutorial #titleRule{display:none}
+ body.tutorial #status{padding-left:96px}
+ .tut-text{font-size:15px}
+}
 #netBanner{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:60;background:rgba(20,16,8,.88);color:#f3eedf;padding:6px 14px;border-radius:999px;font-size:14px;pointer-events:none;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}
 </style></head><body><div id="netBanner" class="hidden"></div><div id="app">
 <h1>Inverse Dimensions</h1><div id="titleRule" aria-hidden="true"><span class="bar"></span><span class="dia"></span><span class="bar"></span></div><div id="status">Remastered</div>
-<div id="controls"></div>
+<div id="controls"></div><div id="tutorialBar" aria-live="polite"></div>
 <div id="boardWrap"><canvas id="cv" width="490" height="770"></canvas><button id="endTurnOverlay" class="hidden pulse" type="button">End Turn</button></div></div>
 <div id="homeOverlay" class="hidden" role="dialog" aria-label="Inverse Dimensions title screen"><div id="homeStage"></div></div>
 <div id="overlay" class="panel hidden"><div class="card" id="card"></div></div><div id="backSlot"></div>
@@ -665,7 +694,7 @@ let musicEl=null,musicGain=null,musicLevel=0,musicWanted=false,musicUnlocked=fal
 function musicTargetVolume(){return musicIsMuted()?0:
  Math.min(1,Math.max(0,soundPrefs.volume/100))*MUSIC_LEVEL}
 function musicShouldPlay(){return !!(typeof S!='undefined'&&S&&
- MUSIC_SCREENS.includes(S.screen)&&!musicIsMuted()&&soundPrefs.volume>0&&
+ (MUSIC_SCREENS.includes(S.screen)||(typeof tutorialActive!='undefined'&&tutorialActive))&&!musicIsMuted()&&soundPrefs.volume>0&&
  !(typeof document!='undefined'&&document.hidden))}
 function ensureMusic(){if(musicEl)return musicEl;
  try{musicEl=new Audio();musicEl.loop=true;musicEl.preload='auto';
@@ -980,7 +1009,7 @@ function migrateOldSlots(){try{if(localStorage.getItem(GAMES_MIGRATED_KEY))retur
    g.push({id,title:gameTitleFor(st.names),createdAt:now,updatedAt:now,state:st});added++}catch(e){}}
  writeSavedGames(g);localStorage.setItem(GAMES_MIGRATED_KEY,'1');return added}catch(e){return 0}}
 function listSavedGames(){migrateOldSlots();return readSavedGames()}
-function autosaveEligible(){return !currentGameDeleted&&S&&S.mode!='online'&&
+function autosaveEligible(){return !(typeof tutorialActive!='undefined'&&tutorialActive)&&!currentGameDeleted&&S&&S.mode!='online'&&
  ['portal','setup','play','respawn','wardenRespawn','sacrifice','win'].includes(S.screen)}
 // A state is only autosaved if loading it resumes cleanly. Pending capture/
 // respawn/sacrifice flows are recorded in state before their popup, so they
@@ -1216,12 +1245,12 @@ function goMainMenu(){let keep={};try{keep={names:Array.isArray(S.names)?S.names
  suppressFade=true;
  try{menu()}catch(e){try{console.error('Inverse Dimensions menu reset:',e)}catch(_){}
   statusEl.textContent='Remastered';controls.innerHTML='';
-  card.innerHTML=`<h2>Inverse Dimensions</h2><div class="menu-bars"><button onclick="playMenu()">Play</button><button onclick="rules()">How to Play</button><button onclick="settings()">Settings</button></div>`;
+  card.innerHTML=`<h2>Inverse Dimensions</h2><div class="menu-bars"><button onclick="playMenu()">Play</button><button onclick="startTutorial('menu')">How to Play</button><button onclick="settings()">Settings</button></div>`;
   overlay.classList.remove('hidden')}
  suppressFade=false;clearFadeSnapshot();
   if(S.screen=='menu'&&homeOverlay.classList.contains('hidden')&&(overlay.classList.contains('hidden')||(card.querySelectorAll('button').length==0&&!backSlot.querySelector('button')))){
   overlay.classList.remove('hidden');
-  if(card.querySelectorAll('button').length==0)card.innerHTML=`<h2>Inverse Dimensions</h2><div class="menu-bars"><button onclick="playMenu()">Play</button><button onclick="rules()">How to Play</button><button onclick="settings()">Settings</button></div>`}
+  if(card.querySelectorAll('button').length==0)card.innerHTML=`<h2>Inverse Dimensions</h2><div class="menu-bars"><button onclick="playMenu()">Play</button><button onclick="startTutorial('menu')">How to Play</button><button onclick="settings()">Settings</button></div>`}
  passOverlay.classList.add('hidden');recoveryPending=false;passPending=null;boardHidden=false}
 function confirmPass(){if(!passPending||passPending.confirmed)return; // confirm once only
  if(passRemainingMs()>0)return; // Legacy Pass Screen Timer: button locked for 3s
@@ -1347,7 +1376,7 @@ window.startHome=()=>{if(homeView!='title'||homeOverlay.classList.contains('leav
 function homeMenu(){passPending=null;recoveryPending=false;boardHidden=false;passOverlay.classList.add('hidden');
  S.screen='menu';homeView='main';hideHome();
  showCard(`<h2>Inverse Dimensions</h2>
- <div class="menu-bars"><button onclick="playMenu()">Play</button><button onclick="rules()">How to Play</button><button onclick="settings()">Settings</button></div>`);
+ <div class="menu-bars"><button onclick="playMenu()">Play</button><button onclick="startTutorial('menu')">How to Play</button><button onclick="settings()">Settings</button></div>`);
  render()}
 window.homeMenu=homeMenu;
 window.playMenu=()=>{passPending=null;recoveryPending=false;boardHidden=false;passOverlay.classList.add('hidden');
@@ -1355,7 +1384,9 @@ window.playMenu=()=>{passPending=null;recoveryPending=false;boardHidden=false;pa
  showCard(`<h2>Play</h2>
  <div class="menu-bars"><button onclick="startNames('bot')">Play vs Bot</button><button onclick="startNames('local')">Local Pass-and-Play</button><button onclick="startOnlineMode()">Online</button><button onclick="saveLoad()">Saved Games</button><button class="back-btn" onclick="homeMenu()">Back</button></div>`);
  render()};
-window.rules=()=>showCard(`<h2>How to play</h2><div style="text-align:left">
+let writtenRulesReturn='menu';
+window.writtenRulesBack=()=>writtenRulesReturn=='settings'?settings():homeMenu();
+window.writtenRules=(from='menu')=>{writtenRulesReturn=from;showCard(`<h2>Written Rules</h2><p class="small">The interactive How to Play teaches these on the board, step by step. This written version is here in Settings for reference.</p><div style="text-align:left">
 <p><b>Goal:</b> capture all 3 enemy Thrones.</p>
 <p>Each player secretly places 3 Thrones (King + 2 Wardens start on them), 1 Heart Crate, 1 Skull Crate and 10 Walls on their side, plus a Portal on the enemy side.</p>
 <p>On your turn you get actions = your lives × 2. Tap a piece, then tap where it should walk (1 action per space). Wardens stay on their own side and guard; only the King invades. The bar at the top shows lives as Hearts in each player's color — Player 1 on the left, Player 2 on the right — and a lost life becomes a Skull; the number after the turn name is the actions left.</p>
@@ -1365,7 +1396,468 @@ window.rules=()=>showCard(`<h2>How to play</h2><div style="text-align:left">
 <p><b>Guess Throne</b> (only before moving): guess a hidden Throne — it takes your whole turn, all of your actions. Guessing is not walking into the Warden: if a Warden sits on the guessed Throne he is lost automatically with no choice; otherwise the defender chooses a Warden to sacrifice. Wrong guess also costs you one of your own Walls.</p>
 <p><b>Saved Games:</b> your game saves itself as you play, named after the players (Player 1 vs Player 2 is an Untitled Game). Open Saved Games from the menu to load or delete any of them — keep as many as you like.</p>
 <p><b>Undo</b> takes back your last action — but only if it taught you nothing new. Moving on your own side, moving a Warden, or stepping onto an enemy space you had already seen can be undone. Finding a Wall, stepping onto an unseen enemy space, opening a crate, guessing, or capturing cannot.</p></div>
-<div class="row"><button class="back-btn" onclick="homeMenu()">Back</button></div>`);
+<div class="row"><button class="back-btn" onclick="writtenRulesBack()">Back</button></div>`)};
+window.rules=()=>writtenRules('menu');
+// ---- Interactive How to Play (Jacob, Dec 30, 2026) ----
+// Scripted playthrough on the real board with Jacob's real pieces and
+// animations. Basics first, then a choice: keep going and learn
+// everything, or stop and start playing. A timeline lets the player
+// skip ahead or review any step. The written rules live in Settings.
+// Tutorial state is never autosaved and never touches a real game:
+// the previous state is restored exactly on exit.
+let tutorialActive=false,tutorialIndex=0,tutorialPhase=0,tutorialDone=false,
+ tutorialBusy=false,tutorialFeedback='',tutorialPrev=null,tutorialReturn='menu',
+ tutorialToken=0,tutorialCompleted=new Set(),tutorialLastPanelIndex=-1;
+const TUTORIAL_STEPS=[
+ {id:'goal',section:'Basics',short:'Goal',title:'Capture all 3 Thrones',info:true},
+ {id:'setup',section:'Basics',short:'Setup',title:'Build your hidden side'},
+ {id:'move',section:'Basics',short:'Move',title:'Wake and move your King'},
+ {id:'actions',section:'Basics',short:'Actions',title:'Actions and Wardens'},
+ {id:'wall',section:'Basics',short:'Walls',title:'Hidden Walls'},
+ {id:'throne',section:'Basics',short:'Throne',title:'Take an unguarded Throne'},
+ {id:'guarded',section:'Basics',short:'Guarded',title:'A Warden on a Throne'},
+ {id:'endturn',section:'Basics',short:'End Turn',title:'Lives, actions, and ending your turn'},
+ {id:'basics-done',section:'Basics',short:'Basics Done',title:'Basics complete',info:true,choice:true},
+ {id:'crate-heart',section:'Everything',short:'Heart Crate',title:'Crates: the Heart'},
+ {id:'crate-skull',section:'Everything',short:'Skull Crate',title:'Crates: the Skull'},
+ {id:'heart-save',section:'Everything',short:'Heart Save',title:'A stored Heart saves your King'},
+ {id:'portal',section:'Everything',short:'Portals',title:'Your King exists on both Portals'},
+ {id:'guess',section:'Everything',short:'Guess',title:'Guess Throne takes the whole turn'},
+ {id:'qwall',section:'Everything',short:'? Wall',title:'Question-mark Walls'},
+ {id:'undo',section:'Everything',short:'Undo',title:'Undo one action'},
+ {id:'memory',section:'Everything',short:'Memory',title:'Space Memory, prompts, and saves'},
+ {id:'win',section:'Everything',short:'Winning',title:'Win and view the boards'},
+ {id:'finish',section:'Everything',short:'Finish',title:'You know the whole game',info:true,choice:true}
+];
+function tutStep(){return TUTORIAL_STEPS[tutorialIndex]}
+function tutSleep(ms){return new Promise(res=>setTimeout(res,ms))}
+function tutBase(){let keep=tutorialPrev&&tutorialPrev.S?tutorialPrev.S:S;
+ S=newState();S.mode='local';S.names=['You','Opponent'];
+ S.colors=keep&&Array.isArray(keep.colors)?keep.colors.slice(0,2):S.colors;
+ S.movement='anywhere';S.memory=true;S.screen='play';S.turn=0;S.viewer=0;
+ S.selected=0;S.lives=[3,3];S.actions=S.actionsTotal=6;S.heart=[false,false];
+ S.thrones=[{'3,1':'King','1,1':'Warden 1','5,1':'Warden 2'},
+            {'3,9':'King','1,9':'Warden 1','5,9':'Warden 2'}];
+ S.setupThroneOrder=[Object.keys(S.thrones[0]),Object.keys(S.thrones[1])];
+ for(let p of[0,1])for(let[k,n]of Object.entries(S.thrones[p])){
+  let i=n=='King'?0:n=='Warden 1'?1:2,[c,r]=parse(k);
+  S.chars[p][i].c=c;S.chars[p][i].r=r;S.chars[p][i].sacrificed=false}
+ return S}
+function tutSet(p,i,c,r){S.chars[p][i].c=c;S.chars[p][i].r=r;S.chars[p][i].sacrificed=false}
+function tutRevealSetup(){S.final=true;
+ S.walls=[new Set(['2,3','4,3','0,2','6,2']),new Set(['2,7','4,7','0,8','6,8'])];
+ S.crates=[{'2,1':'Heart','4,1':'Skull'},{'2,9':'Heart','4,9':'Skull'}];
+ S.portals=[[0,9],[6,1]]}
+function tutSetupStep(){
+ tutorialPhase=0;tutorialDone=false;tutorialBusy=false;tutorialFeedback='';
+ crateEnc=null;throneCrumble=null;deathHold.clear();charOneShot.clear();
+ appearAnims.clear();removeAnims.length=0;undoClear();
+ let id=tutStep().id;tutBase();
+ if(id=='goal'||id=='basics-done'||id=='finish'){tutRevealSetup();tutorialDone=true}
+ else if(id=='setup'){S.screen='setup';S.setupPlayer=0;S.viewer=0;S.setupTool='king';
+  S.thrones[0]={};S.setupThroneOrder[0]=[];S.crates[0]={};S.walls[0]=new Set();
+  for(let ch of S.chars[0]){ch.c=-1;ch.r=-1}}
+ else if(id=='move'){tutSet(0,0,3,4);S.selected=1}
+ else if(id=='actions'){tutSet(0,0,3,5);S.actions=5}
+ else if(id=='wall'){tutSet(0,0,3,6);S.walls[1].add('3,7')}
+ else if(id=='throne'){tutSet(0,0,3,6);
+  S.thrones[1]={'1,9':'King','3,7':'Warden 1','5,9':'Warden 2'};
+  tutSet(1,0,1,9);tutSet(1,1,2,9);tutSet(1,2,5,9)}
+ else if(id=='guarded'){tutSet(0,0,3,6);
+  S.thrones[1]={'1,9':'King','3,7':'Warden 1','5,9':'Warden 2'};
+  tutSet(1,0,1,9);tutSet(1,1,3,7);tutSet(1,2,5,9)}
+ else if(id=='endturn'){tutSet(0,0,3,6);S.lives=[3,2];S.actions=S.actionsTotal=6;
+  S.actions=1}
+ else if(id=='crate-heart'){tutSet(0,0,3,6);S.crates[1]={'3,7':'Heart'}}
+ else if(id=='crate-skull'){tutSet(0,0,3,6);S.crates[1]={'3,7':'Skull'}}
+ else if(id=='heart-save'){tutSet(0,0,3,6);S.heart[0]=true;tutSet(1,1,3,7)}
+ else if(id=='portal'){S.portals=[[1,8],[5,2]];tutSet(0,0,1,7)}
+ else if(id=='guess'){S.walls[0]=new Set(['2,3','3,3','4,3']);
+  S.thrones[1]={'1,9':'King','3,8':'Warden 1','5,9':'Warden 2'};
+  tutSet(1,0,1,9);tutSet(1,1,2,9);tutSet(1,2,5,9)}
+ else if(id=='qwall'){tutSet(0,0,3,6);S.walls[1].add('3,7')}
+ else if(id=='undo'){tutSet(0,0,3,4)}
+ else if(id=='memory'){tutSet(0,0,3,6);
+  S.visited[0]=new Set(['2,6','2,7','4,6','4,7']);
+  S.seenSpaces[0]=new Set(S.visited[0])}
+ else if(id=='win'){tutSet(0,0,3,6);S.lives=[3,1];
+  S.thrones[1]={'3,7':'King'};tutSet(1,0,1,9);
+  S.chars[1][1].sacrificed=true;S.chars[1][1].c=-1;S.chars[1][1].r=-1;
+  S.chars[1][2].sacrificed=true;S.chars[1][2].c=-1;S.chars[1][2].r=-1;
+  captureStartSetup()}
+ render()}
+function tutTargets(){let id=tutStep().id,p=tutorialPhase;
+ if(tutorialBusy||(tutorialDone&&id!='goal'))return[];
+ if(id=='goal')return[[3,9],[1,9],[5,9]];
+ if(id=='setup')return[[[3,1],[1,1],[5,1],[2,3],[4,3],[3,3],[3,8]][p]].filter(Boolean);
+ if(id=='move')return p==0?[[3,4]]:[[3,5]];
+ if(id=='actions')return p==0?[[3,7]]:p==1?[[1,1]]:[[1,2]];
+ if(id=='wall'||id=='throne'||id=='guarded')return p==0?[[3,7]]:id=='guarded'&&p==1?[[3,1]]:[];
+ if(id=='crate-heart')return[[3,7]];
+ if(id=='crate-skull')return p==2?[[3,1]]:[[3,7]];
+ if(id=='heart-save')return p==0?[[3,7]]:[];
+ if(id=='portal')return p==0?[[1,8]]:[[5,3]];
+ if(id=='guess')return p==1?[[2,8]]:p==2?[[3,3]]:p==4?[[3,8]]:[];
+ if(id=='qwall')return p==0||p==2?[[3,7]]:[];
+ if(id=='undo')return p==0?[[3,5]]:[];
+ if(id=='memory')return p==0?[[3,7]]:[[3,8]];
+ if(id=='win')return p==0?[[3,7]]:[];
+ return[]}
+function tutInstruction(){let id=tutStep().id,p=tutorialPhase;
+ if(tutorialFeedback)return tutorialFeedback;
+ if(id=='goal')return 'Your side is at the top, your opponent\'s at the bottom, and the yellow row between them is no-man\'s-land. Capture all 3 enemy Thrones to win. This practice board is revealed so you can see everything; in a real game the enemy side is hidden.';
+ if(id=='setup')return [
+  'Each player secretly builds their own side. Tap the highlighted space to place your King on his Throne.',
+  'Now tap to place a Warden on a Throne. Wardens guard your side.',
+  'Place your second Warden. In a real setup you place exactly 3 Thrones: King plus 2 Wardens.',
+  'Tap to place your Heart Crate. Crates are hidden from your opponent.',
+  'Tap to place your Skull Crate. You place one Heart and one Skull.',
+  'Tap to place a Wall. In a real setup you place 10 Walls to protect your Thrones and mislead your opponent.',
+  'Last, place your Portal on the enemy side. Your opponent places their Portal on your side.'][p]||'Setup complete.';
+ if(id=='move')return p==0?'Pieces sleep when they are not selected. Tap your King to wake and select him.':
+  'Now tap the highlighted space in no-man\'s-land. Your King will walk there, one action for the one space.';
+ if(id=='actions')return p==0?'You have 5 actions left. Tap two spaces ahead: your King walks the path and spends 1 action per space.':
+  p==1?'Only the King invades. Wardens stay on their own side and guard. Tap your Warden to select him.':
+  'Tap the highlighted space to move your Warden one space on your own side.';
+ if(id=='wall')return 'The enemy side is hidden. Tap the space below your King and see what is really there.';
+ if(id=='throne')return 'Tap the space below your King. Something important is hidden there.';
+ if(id=='guarded')return p==0?'Tap the space below your King. This Throne is guarded.':
+  'Your King was sent back. Tap your King\'s empty Throne to redeploy him.';
+ if(id=='endturn')return 'The Hearts show lives: yours on the left, your opponent\'s on the right, and a Skull marks a lost life. Actions each turn are your lives times 2. You have 1 action left, so tap End Turn.';
+ if(id=='basics-done')return 'That is the basics: build in secret, wake a piece, spend actions to move, find hidden Walls and Thrones, and end your turn. Keep going to learn crates, Hearts, Portals, guessing, question-mark Walls, Undo, and winning, or stop here and start playing.';
+ if(id=='crate-heart')return p==0?'Tap the space below your King. A hidden crate is waiting there.':
+  'The crate is wobbling with something trapped inside. Tap the crate to open it, or use Decline to leave it closed and step onto its space. Opening or declining costs 1 action total.';
+ if(id=='crate-skull')return p==0?'Tap the space below your King. Another hidden crate is waiting.':
+  p==1?'Tap the crate to open it. Not every crate is kind. Declining is always an option in a real game.':
+  'A Skull Crate sent your King back. Tap your King\'s empty Throne to redeploy him.';
+ if(id=='heart-save')return p==0?'You have a Heart stored, shown under the turn name. Tap the space below your King.':
+  'A Warden was hiding there. Use your stored Heart to save your King, or say No and see what happens.';
+ if(id=='portal')return p==0?'Tap your Portal on the enemy side to step onto it.':
+  'Your King now exists on both Portals at once. You see him on both; your opponent sees him on neither. Tap the highlighted space beside the far Portal to walk off that side.';
+ if(id=='guess')return p==0?'Guess Throne is only allowed before you move, and it takes your whole turn. Tap Guess Throne.':
+  p==1?'Tap the highlighted enemy space to guess that a Throne is hidden there.':
+  p==2?'That guess was wrong, so you must destroy one of your own Walls. Tap the highlighted Wall.':
+  p==3?'In a real game your turn would now be over. For practice, your actions are restored. Tap Guess Throne again.':
+  'Now tap the highlighted space. This time, guess where the Throne really is.';
+ if(id=='qwall')return p==0?'Tap the space below your King. Something on the enemy side blocks him.':
+  p==1?'That is a question-mark Wall. It might be a real Wall, or it might be the hidden enemy King, and your opponent is not told you bumped it. Tap Show Enemy King to see how the mystery resolves.':
+  'The enemy King is now visible on your side, so he cannot be hiding in that space. Tap the question-mark Wall again.';
+ if(id=='undo')return p==0?'Tap the highlighted space to move your King one space.':
+  'That move taught you nothing new, so it can be undone. Tap Undo. Finding a Wall, stepping somewhere unseen, opening a crate, guessing, or capturing can never be undone.';
+ if(id=='memory')return p==0?'Space Memory darkens enemy spaces you have visited. Tap the space below your King.':
+  'Tap one more space. Visited spaces stay darkened so you remember where you have been. Prompts only ever appear for the player who owns the decision, the bot handles its own, and your game autosaves under the players\' names.';
+ if(id=='win')return p==0?'Your opponent has one life left. Tap the space below your King to take the last Throne.':
+  p==1?'You win. Tap Show Boards to see both full setups.':
+  p==2?'Tap Toggle View to compare the game-start setup with the game-end setup.':
+  'That is the victory board viewer. In a real game you can also play again from here.';
+ if(id=='finish')return 'You know the whole game now. The written rules are in Settings under Game if you ever want them, and movement modes, palettes, sound, and Space Memory live there too. Start playing, or use the timeline to review any step.';
+ return ''}
+function tutComplete(feedback){tutorialDone=true;tutorialCompleted.add(tutStep().id);
+ if(feedback)tutorialFeedback=feedback;render()}
+function tutWrong(){tutorialFeedback='Tap the highlighted space to continue. You can also use the timeline to skip or review a step.';
+ render();setTimeout(()=>{if(tutorialActive&&tutorialFeedback.startsWith('Tap the highlighted')){
+  tutorialFeedback='';render()}},2600)}
+async function tutMove(p,i,c,r,spend=true,fromOverride=null){
+ let ch=S.chars[p][i];if(spend)spendAction();
+ await animateStep(ch,c,r,fromOverride);ch.c=c;ch.r=r;markVisited(p,c,r);render()}
+async function tutCrate(type,open){
+ let token=tutorialToken,enc=crateEnc={p:0,e:1,c:3,r:7,type,phase:'launch',
+  t0:performance.now(),alreadyOn:false,side:-1,mirrored:false,openCell:null,choose:null};
+ tutorialBusy=true;S.busy=true;render();startCrateLoop();
+ await tutSleep(CRATE_LAUNCH_MS);if(token!=tutorialToken||crateEnc!=enc)return;
+ playWump('crate');enc.phase='waiting';enc.t0=performance.now();
+ tutorialBusy=false;S.busy=false;tutorialPhase=1;tutorialFeedback='';render()}
+async function tutOpenCrate(){
+ let enc=crateEnc;if(!enc||enc.phase!='waiting')return;
+ let token=tutorialToken,type=enc.type;tutorialBusy=true;S.busy=true;
+ delete S.crates[1]['3,7'];enc.phase='opening';enc.t0=performance.now();
+ playChestOpen(type);render();
+ await tutSleep(CRATE_OPEN_MS);if(token!=tutorialToken||crateEnc!=enc)return;
+ enc.phase='floating';enc.t0=performance.now();render();
+ await tutSleep(CRATE_FLOAT_MS);if(token!=tutorialToken||crateEnc!=enc)return;
+ let floatSec=(performance.now()-enc.t0)/1000;crateEnc=null;render();
+ await animateRemove({kind:'crate',p:1,c:3,r:7,type,action:'floating',sec:floatSec});
+ if(token!=tutorialToken)return;
+ if(type=='Heart'){S.heart[0]=true;await tutMove(0,0,3,7,false);
+  tutorialBusy=false;S.busy=false;
+  tutComplete('A Heart Crate. Your Heart is stored, shown under the turn name, and your King stepped onto the crate space for free. Tap Next.')}
+ else{await playDeath(0,0);if(token!=tutorialToken)return;
+  await animateRemove({kind:'piece',p:0,idx:0,c:3,r:6,suppress:'piece-0-0'});
+  if(token!=tutorialToken)return;
+  deathHold.delete('0-0');S.chars[0][0].c=-1;S.chars[0][0].r=-1;
+  tutorialBusy=false;S.busy=false;tutorialPhase=2;tutorialFeedback='';
+  render()}}
+async function tutDeclineCrate(){
+ let enc=crateEnc;if(!enc||enc.phase!='waiting')return;
+ let token=tutorialToken;tutorialBusy=true;S.busy=true;
+ enc.phase='declining';enc.t0=performance.now();playWump('crate');render();
+ await tutSleep(CRATE_DECLINE_MS);if(token!=tutorialToken||crateEnc!=enc)return;
+ crateEnc=null;await tutMove(0,0,3,7,false);if(token!=tutorialToken)return;
+ tutorialBusy=false;S.busy=false;
+ tutComplete('You declined. The crate stays hidden in place, your King stepped onto its space, and the whole encounter cost 1 action. In a real game you would not know what was inside. Tap Next, or use the timeline to replay this step and open it.')}
+async function tutTap(c,r){
+ if(!tutorialActive||tutorialBusy||S.busy)return;
+ let id=tutStep().id,p=tutorialPhase,targets=tutTargets();
+ if(id=='crate-heart'||id=='crate-skull'){
+  if(p==1&&c==3&&r==7){tutOpenCrate();return}
+  if(p==2&&id=='crate-skull'&&c==3&&r==1){
+   tutSet(0,0,3,1);triggerAppear('piece-0-0');
+   tutComplete('A Skull Crate sends your King back, and he redeploys on a friendly Throne. Tap Next.');return}}
+ if(!targets.some(([tc,tr])=>tc==c&&tr==r)){tutWrong();return}
+ let token=tutorialToken;tutorialFeedback='';
+ if(id=='setup'){
+  if(p<3){let name=['King','Warden 1','Warden 2'][p];
+   S.thrones[0][key(c,r)]=name;throneOrder(0);syncSetupChars(0);
+   triggerAppear(`throne-0-${c}-${r}`);triggerAppear('piece-0-'+p)}
+  else if(p==3){S.crates[0][key(c,r)]='Heart';triggerAppear(`crate-0-${c}-${r}`)}
+  else if(p==4){S.crates[0][key(c,r)]='Skull';triggerAppear(`crate-0-${c}-${r}`)}
+  else if(p==5){S.walls[0].add(key(c,r));triggerAppear(`wall-0-${c}-${r}`)}
+  else{S.portals[0]=[c,r];triggerAppear('portal-0')}
+  tutorialPhase++;
+  if(tutorialPhase>=7)tutComplete('That is a setup in miniature. A real setup is 3 Thrones, a Heart and Skull Crate, 10 Walls, and your Portal on the enemy side, all hidden from your opponent. Tap Next.');
+  else render();return}
+ if(id=='move'){
+  if(p==0){S.selected=0;triggerAppear('piece-0-0');tutorialPhase=1;render()}
+  else{tutorialBusy=true;await tutMove(0,0,3,5);if(token!=tutorialToken)return;
+   tutorialBusy=false;tutComplete('He walked there and spent 1 action. The selected piece stays awake; the others sleep. Tap Next.')}
+  return}
+ if(id=='actions'){
+  tutorialBusy=true;
+  if(p==0){await tutMove(0,0,3,6);if(token!=tutorialToken)return;
+   await tutMove(0,0,3,7);if(token!=tutorialToken)return;
+   tutorialBusy=false;tutorialPhase=1;render()}
+  else if(p==1){tutorialBusy=false;S.selected=1;triggerAppear('piece-0-1');
+   tutorialPhase=2;render()}
+  else{await tutMove(0,1,1,2);if(token!=tutorialToken)return;
+   tutorialBusy=false;tutorialPhase=3;
+   tutComplete('Two spaces cost two actions, and your Warden moved on your own side. Actions are your lives times 2, so losing lives also means shorter turns. Tap Next.')}
+  return}
+ if(id=='wall'){spendAction();S.discoveredWalls[0].add('3,7');
+  S.discoveredThisTurn[0].add('3,7');markVisited(0,3,7);
+  triggerAppear('wall-1-3-7');
+  tutComplete('A hidden Wall. Your King stopped, the action was spent, and that Wall is now discovered for you. Tapping into a Wall you already found this same turn is free. Tap Next.');return}
+ if(id=='throne'){tutorialBusy=true;spendAction();delete S.thrones[1]['3,7'];
+  await playThroneCrumble(1,3,7);if(token!=tutorialToken)return;
+  await tutMove(0,0,3,7,false);if(token!=tutorialToken)return;
+  S.lives[1]=2;S.chars[1][2].sacrificed=true;S.chars[1][2].c=-1;S.chars[1][2].r=-1;
+  tutorialBusy=false;
+  tutComplete('An unguarded Throne. It crumbled, your King walked onto the rubble and stays there, your opponent lost a life and must sacrifice a Warden, and you keep any actions you have left. Tap Next.');return}
+ if(id=='guarded'){
+  if(p==1){tutSet(0,0,3,1);triggerAppear('piece-0-0');
+   tutComplete('When a Warden guards the Throne, that Warden is lost automatically with no choice, because the Throne he was protecting is gone. Tap Next.');return}
+  tutorialBusy=true;S.busy=true;spendAction();
+  S.encounterReveal={p:1,i:1,awake:false};triggerAppear('piece-1-1');render();
+  await tutSleep(650);if(token!=tutorialToken)return;
+  delete S.thrones[1]['3,7'];
+  let crumble=playThroneCrumble(1,3,7);
+  setTimeout(()=>{if(token==tutorialToken&&S.encounterReveal){
+   S.encounterReveal.awake=true;render()}},700);
+  await crumble;if(token!=tutorialToken)return;
+  await playDeath(0,0);if(token!=tutorialToken)return;
+  await playDeath(1,1);if(token!=tutorialToken)return;
+  S.encounterReveal=null;
+  await animateRemove({kind:'piece',p:0,idx:0,c:3,r:6,suppress:'piece-0-0'});
+  if(token!=tutorialToken)return;
+  await animateRemove({kind:'piece',p:1,idx:1,c:3,r:7,suppress:'piece-1-1'});
+  if(token!=tutorialToken)return;
+  deathHold.delete('0-0');deathHold.delete('1-1');
+  S.chars[0][0].c=-1;S.chars[0][0].r=-1;
+  S.chars[1][1].sacrificed=true;S.chars[1][1].c=-1;S.chars[1][1].r=-1;
+  S.lives[1]=2;tutorialBusy=false;S.busy=false;tutorialPhase=1;
+  tutorialFeedback='The sleeping Warden wumped in, the Throne crumbled as he woke, your King fell, then the Warden fell too. Your opponent lost a life. Tap your King\'s empty Throne to redeploy.';
+  render();return}
+ if(id=='crate-heart'||id=='crate-skull'){
+  spendAction();tutCrate(id=='crate-heart'?'Heart':'Skull');return}
+ if(id=='heart-save'){spendAction();S.encounterReveal={p:1,i:1,awake:true};
+  triggerAppear('piece-1-1');tutorialPhase=1;render();return}
+ if(id=='portal'){tutorialBusy=true;
+  if(p==0){await tutMove(0,0,1,8);if(token!=tutorialToken)return;
+   triggerPortalFade(0,[5,2],'in',true);tutorialBusy=false;tutorialPhase=1;render()}
+  else{await tutMove(0,0,5,3,true,[5,2]);if(token!=tutorialToken)return;
+   triggerPortalFade(0,[1,8],'out');tutorialBusy=false;
+   tutComplete('You walked off the far Portal for 1 action. Wardens treat a Portal as ordinary empty space and never use it. If your King stops on a Portal while an enemy Warden stands on a Portal, he is caught; passing through is safe. Tap Next.')}
+  return}
+ if(id=='guess'){
+  if(p==1){tutorialFeedback='Wrong. That was not a Throne, and guessing took your whole turn. Tap one of your own Walls to destroy it.';
+   tutorialPhase=2;render()}
+  else if(p==2){S.walls[0].delete('3,3');triggerRemove({kind:'wall',p:0,c:3,r:3});
+   S.guess=false;S.actions=S.actionsTotal=6;tutorialPhase=3;
+   tutorialFeedback='Your Wall is gone and your turn would be over. For practice, your actions are restored. Tap Guess Throne again.';render()}
+  else if(p==4){tutorialBusy=true;delete S.thrones[1]['3,8'];
+   await playThroneCrumble(1,3,8);if(token!=tutorialToken)return;
+   S.lives[1]=2;S.chars[1][2].sacrificed=true;S.chars[1][2].c=-1;S.chars[1][2].r=-1;
+   tutorialBusy=false;
+   tutComplete('Correct. The Throne crumbled, your opponent lost a life and must sacrifice a Warden, and guessing still took your whole turn. If a Warden had been sitting on that Throne, he would be lost automatically. Tap Next.')}
+  return}
+ if(id=='qwall'){
+  if(p==0){spendAction();markVisited(0,3,7);S.uncertainWalls[0].add('3,7');
+   S.discoveredThisTurn[0].add('3,7');triggerAppear('qwall-0-3-7');
+   tutorialPhase=1;render()}
+  else if(p==2){spendAction();S.uncertainWalls[0].delete('3,7');
+   S.discoveredWalls[0].add('3,7');triggerAppear('wall-1-3-7');
+   tutComplete('It was a real Wall all along, now revealed plain. If nothing had been there, the question mark would vanish and your King would walk through. This is King-to-King only; Wardens bump Walls as normal. Tap Next.')}
+  return}
+ if(id=='undo'){tutorialBusy=true;await tutMove(0,0,3,5);
+  if(token!=tutorialToken)return;tutorialBusy=false;tutorialPhase=1;render();return}
+ if(id=='memory'){tutorialBusy=true;await tutMove(0,0,c,r);
+  if(token!=tutorialToken)return;tutorialBusy=false;
+  if(p==0){tutorialPhase=1;render()}
+  else tutComplete('Both spaces you visited are darkened. Space Memory can be turned off in Settings, and visited spaces are remembered for Undo either way. Tap Next.');
+  return}
+ if(id=='win'){tutorialBusy=true;spendAction();delete S.thrones[1]['3,7'];
+  await playThroneCrumble(1,3,7);if(token!=tutorialToken)return;
+  await tutMove(0,0,3,7,false);if(token!=tutorialToken)return;
+  S.lives[1]=0;S.winner=0;S.screen='win';S.final=false;S.boardView='end';
+  S.endSetup=captureSetupSnapshot();tutorialBusy=false;tutorialPhase=1;render();return}
+}
+function tutAction(kind){
+ if(!tutorialActive||tutorialBusy)return;
+ let id=tutStep().id;
+ if(kind=='endturn'&&id=='endturn'){S.turn=1;S.actions=S.actionsTotal=S.lives[1]*2;
+  S.selected=0;triggerAppear('piece-1-0');
+  tutComplete('Your turn ended. In pass-and-play the device is handed over with the board hidden; online and against the bot, prompts only appear for the player who owns them. Your opponent now has 4 actions because they have 2 lives. Tap Next.')}
+ else if(kind=='decline')tutDeclineCrate();
+ else if(kind=='heart-yes'&&id=='heart-save'){S.heart[0]=false;
+  let token=tutorialToken;tutorialBusy=true;
+  animateRemove({kind:'piece',p:1,idx:1,c:3,r:7,suppress:'piece-1-1'}).then(()=>{
+   if(token!=tutorialToken)return;S.encounterReveal=null;
+   S.chars[1][1].c=-1;S.chars[1][1].r=-1;tutorialBusy=false;
+   tutComplete('Your Heart saved your King where he stands. The Warden is defeated and must redeploy on his owner\'s next turn, and you keep your remaining actions. Tap Next.')})}
+ else if(kind=='heart-no'&&id=='heart-save'){
+  tutorialFeedback='Without the Heart, your King would fall where he stands, the Warden would wump away to redeploy, and you would redeploy your King. For practice, use the Heart.';
+  render()}
+ else if(kind=='guess'&&id=='guess'&&(tutorialPhase==0||tutorialPhase==3)){
+  S.guess=true;spendAllActions();tutorialPhase=tutorialPhase==0?1:4;
+  tutorialFeedback='';render()}
+ else if(kind=='show-king'&&id=='qwall'&&tutorialPhase==1){
+  tutSet(1,0,3,5);S.revealedKing.add('3,5');triggerAppear('piece-1-0');
+  tutorialPhase=2;tutorialFeedback='';render()}
+ else if(kind=='undo'&&id=='undo'&&tutorialPhase==1){
+  tutSet(0,0,3,4);S.actions=6;triggerAppear('piece-0-0');
+  tutComplete('Undone: your King and your action are back. Undo takes back one action at a time and can never step back past something that taught you something new. Tap Next.')}
+ else if(kind=='show-boards'&&id=='win'){S.final=true;S.boardView='end';
+  triggerBoardAppear(S.endSetup);tutorialPhase=2;render()}
+ else if(kind=='toggle-boards'&&id=='win'){S.boardView='start';
+  triggerBoardAppear(S.startSetup);tutorialPhase=3;
+  tutComplete('This is the game-start setup. Toggle View switches between start and end, and Back to Victory returns to the win screen. Tap Next.')}
+ else if(kind=='back-victory'&&id=='win'){S.final=false;render()}
+}
+function tutGoto(i){if(i<0||i>=TUTORIAL_STEPS.length)return;
+ tutorialToken++;tutorialIndex=i;tutorialLastPanelIndex=-1;tutSetupStep()}
+window.tutorialGoto=tutGoto;
+window.tutorialNext=()=>{if(!tutorialActive)return;
+ if(tutStep().id=='basics-done'){tutGoto(tutorialIndex+1);return}
+ if(tutorialIndex<TUTORIAL_STEPS.length-1)tutGoto(tutorialIndex+1)};
+window.tutorialPrev=()=>{if(tutorialActive&&tutorialIndex>0)tutGoto(tutorialIndex-1)};
+window.tutorialSkip=()=>{if(!tutorialActive)return;
+ if(tutStep().id=='basics-done'){exitTutorial(true);return}
+ if(tutorialIndex<TUTORIAL_STEPS.length-1)tutGoto(tutorialIndex+1)};
+window.tutorialAction=tutAction;
+function startTutorial(returnTo='menu',startIndex=0){
+ if(tutorialActive){tutGoto(startIndex);return}
+ if(S&&(S.busy||crateEnc||passPending||S.pendingPrompt||S.pendingChoice))return;
+ tutorialPrev={S,currentGameId,currentGameCreatedAt,currentGameDeleted,
+  homeView,settingsTab};
+ tutorialReturn=returnTo;tutorialActive=true;tutorialToken++;
+ document.body.classList.add('tutorial');
+ passPending=null;recoveryPending=false;boardHidden=false;
+ passOverlay.classList.add('hidden');hideHome();hideCard();backSlot.innerHTML='';
+ tutGoto(startIndex)}
+window.startTutorial=startTutorial;
+function exitTutorial(startPlaying=false){
+ if(!tutorialActive)return;
+ tutorialToken++;tutorialActive=false;crateEnc=null;throneCrumble=null;
+ deathHold.clear();charOneShot.clear();appearAnims.clear();removeAnims.length=0;
+ document.body.classList.remove('tutorial');
+ let prev=tutorialPrev;tutorialPrev=null;
+ if(prev){S=prev.S;currentGameId=prev.currentGameId;
+  currentGameCreatedAt=prev.currentGameCreatedAt;
+  currentGameDeleted=prev.currentGameDeleted;settingsTab=prev.settingsTab}
+ hideCard();backSlot.innerHTML='';
+ if(startPlaying){
+  if(S&&S.screen!='menu'){render();return}
+  playMenu();return}
+ if(tutorialReturn=='settings'&&S&&S.screen!='menu'){settings();return}
+ if(S&&S.screen!='menu'){render();return}
+ homeMenu()}
+window.exitTutorial=exitTutorial;
+function renderTutorialPanel(){
+ let bar=document.getElementById('tutorialBar');if(!bar)return;
+ if(!tutorialActive){bar.innerHTML='';return}
+ let step=tutStep(),total=TUTORIAL_STEPS.length;
+ let basicsTotal=TUTORIAL_STEPS.filter(s=>s.section=='Basics').length;
+ let sectionIndex=TUTORIAL_STEPS.slice(0,tutorialIndex+1)
+  .filter(s=>s.section==step.section).length;
+ let sectionTotal=step.section=='Basics'?basicsTotal:total-basicsTotal;
+ let pct=Math.round(((tutorialIndex+(tutorialDone?1:0))/total)*100);
+ let chips=TUTORIAL_STEPS.map((s,i)=>{
+  let done=tutorialCompleted.has(s.id);
+  return `<button type="button" class="tut-chip${i==tutorialIndex?' current':''}${done?' done':''}" data-tutorial-step="${i}" aria-current="${i==tutorialIndex?'step':'false'}" onclick="tutorialGoto(${i})"><span class="tut-chip-num">${done?'✓':i+1}</span>${escText(s.short)}</button>`}).join('');
+ bar.innerHTML=`<button type="button" class="back-btn" onclick="exitTutorial(false)">Back</button>
+ <div class="tut-head"><span class="tut-section">${escText(step.section)} · ${sectionIndex} of ${sectionTotal}</span>
+ <span class="tut-title">${escText(step.title)}</span></div>
+ <div class="tut-progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
+ <p class="tut-text">${escText(tutInstruction())}</p>
+ <div class="tut-timeline" aria-label="How to Play timeline">${chips}</div>`;
+ if(tutorialLastPanelIndex!=tutorialIndex){
+  tutorialLastPanelIndex=tutorialIndex;
+  let cur=bar.querySelector('.tut-chip.current');
+  if(cur)cur.scrollIntoView({block:'nearest',inline:'center'})}}
+function tutorialControls(add){
+ let step=tutStep(),id=step.id;
+ if(id=='basics-done'){
+  add('Keep Learning Everything',()=>tutorialNext(),{cls:'pulse'});
+  add(tutorialReturn=='settings'&&tutorialPrev&&tutorialPrev.S.screen!='menu'
+   ?'Resume Game':'Start Playing',()=>exitTutorial(true));return}
+ if(id=='finish'){
+  add(tutorialReturn=='settings'&&tutorialPrev&&tutorialPrev.S.screen!='menu'
+   ?'Resume Game':'Start Playing',()=>exitTutorial(true),{cls:'pulse'});
+  add('Review Basics',()=>tutGoto(0));return}
+ if(id=='endturn'&&!tutorialDone)add('End Turn',()=>tutAction('endturn'),
+  {cls:'pulse'});
+ if((id=='crate-heart'||id=='crate-skull')&&tutorialPhase==1&&!tutorialDone)
+  add('Decline — Leave Closed',()=>tutAction('decline'));
+ if(id=='heart-save'&&tutorialPhase==1&&!tutorialDone){
+  add('Use Heart',()=>tutAction('heart-yes'),{cls:'pulse'});
+  add('No',()=>tutAction('heart-no'))}
+ if(id=='guess'&&(tutorialPhase==0||tutorialPhase==3)&&!tutorialDone)
+  add('Guess Throne',()=>tutAction('guess'),{cls:'pulse'});
+ if(id=='qwall'&&tutorialPhase==1&&!tutorialDone)
+  add('Show Enemy King',()=>tutAction('show-king'),{cls:'pulse'});
+ if(id=='undo'&&tutorialPhase==1&&!tutorialDone)
+  add('Undo',()=>tutAction('undo'),{cls:'pulse'});
+ if(id=='win'&&tutorialPhase==1)add('Show Boards',()=>tutAction('show-boards'),
+  {cls:'pulse'});
+ if(id=='win'&&tutorialPhase>=2&&S.final){
+  add('Toggle View',()=>tutAction('toggle-boards'));
+  add('Back to Victory',()=>tutAction('back-victory'))}
+ add('Previous',()=>tutorialPrev(),{disabled:tutorialIndex==0||tutorialBusy});
+ add(tutorialDone||step.info?'Next':'Next',()=>tutorialNext(),
+  {disabled:!tutorialDone||tutorialBusy,cls:tutorialDone?'pulse':''});
+ if(!tutorialDone)add('Skip Step',()=>tutorialSkip(),{disabled:tutorialBusy})}
+function drawTutorialHighlights(t){
+ if(!tutorialActive)return;
+ let targets=tutTargets();if(!targets.length)return;
+ let pulse=.5+.5*Math.sin(t/260);
+ ctx.save();
+ for(let[c,r]of targets){let[x,y]=cellXY(c,r),inset=3+pulse*3;
+  ctx.strokeStyle='rgba(0,0,0,.85)';ctx.lineWidth=Math.max(4,cell*.09);
+  ctx.strokeRect(x+inset,y+inset,cell-2*inset,cell-2*inset);
+  ctx.strokeStyle=`rgba(255,215,94,${.75+.25*pulse})`;
+  ctx.lineWidth=Math.max(2,cell*.045);
+  ctx.strokeRect(x+inset,y+inset,cell-2*inset,cell-2*inset);
+  ctx.fillStyle='rgba(255,215,94,.95)';
+  ctx.beginPath();ctx.arc(x+cell/2,y+cell*.16,Math.max(3,cell*.055),0,7);ctx.fill()}
+ ctx.restore()}
+cv.addEventListener('pointerdown',e=>{
+ if(!tutorialActive)return;
+ e.stopImmediatePropagation();e.preventDefault();
+ let rect=cv.getBoundingClientRect();
+ let[c,r]=xyCell((e.clientX-rect.left)*cv.width/rect.width,
+  (e.clientY-rect.top)*cv.height/rect.height);
+ if(c<0||c>=COLS||r<0||r>=ROWS)return;
+ tutTap(c,r).catch(err=>showRecovery(err))},true);
+
 window.saveLoad=()=>{flushAutosave();let games=listSavedGames();
  let fmt=t=>{try{return new Date(t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}};
  let screenLabel=st=>({portal:'Portal setup',setup:'Layout setup',play:'In play',sacrifice:'In play',respawn:'In play',wardenRespawn:'In play',win:'Finished'})[st&&st.screen]||'In play';
@@ -1434,6 +1926,9 @@ window.settings=(tab)=>{if(['appearance','sound','movement','game'].includes(tab
  <p class="small">Legacy had Mobile (large UI) and Desktop (small UI). Auto fits the screen you are on, including turning sideways.</p>
  <div class="row">${[['auto','Auto'],['mobile','Mobile (Large UI)'],['desktop','Desktop (Small UI)']].map(([v,label])=>
   `<button type="button" class="${gamePrefs.platform==v?'sel':''}" onclick="setPlatformMode('${v}')">${label}</button>`).join('')}</div>
+ <h3>How to Play</h3>
+ <p class="small">Replay the interactive lessons on the board, or read the written rules here in Settings.</p>
+ <div class="row"><button type="button" onclick="startTutorial('settings')" ${S.mode=='online'||S.busy?'disabled':''}>Interactive How to Play</button><button type="button" onclick="writtenRules('settings')">Written Rules</button></div>
  <h3>Rename players</h3>
  <label>Player 1 name</label><input type="text" id="setName1" value="${escText(S.names[0])}">
  <label>Player 2 name</label><input type="text" id="setName2" value="${escText(S.names[1])}">
@@ -2533,7 +3028,7 @@ function drawBoard(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.heig
   else if(a.kind=='portal')drawPortal(x+cell/2,y+cell/2,t,null,sc);
   else if(a.kind=='piece'){drawChar(a.p,a.idx,S.chars[a.p][a.idx],x+cell/2,y+cell*1.02,{forced:sc})}}
  drawRemoteFx(t,'death');drawRemoteFx(t,'appear');drawRemoteFx(t,'remove');
- drawEncounterCrate(t);
+ drawEncounterCrate(t);drawTutorialHighlights(t);
  if(S.screen=='win'&&!S.final){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.font=`${cell*.62}px 'UnifrakturMaguntia','Old English Text MT',serif`;ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.lineWidth=Math.max(3,cell*.07);ctx.strokeStyle='rgba(0,0,0,.85)';
@@ -2585,6 +3080,7 @@ function playAgain(){hideCard();
  if(S.mode=='online'&&typeof NET!='undefined'&&NET&&typeof netRematch=='function'){netRematch();return}
  menu()}
 function updateCenterPrompt(){let label=null,fn=null;
+ if(typeof tutorialActive!='undefined'&&tutorialActive){centerPromptAction=null;endTurnOverlay.classList.add('hidden');return}
  if(S&&!S.busy&&!boardHidden&&!passPending&&!recoveryPending&&overlay.classList.contains('hidden')&&!S.pendingPrompt&&!S.pendingChoice&&!(S.mode=='online'&&typeof NET!='undefined'&&NET&&S.screen!='win'&&typeof netActor=='function'&&netActor()!=NET.me)&&!(S.mode=='bot'&&isBotActing())){ // center prompt only for the player who owns the next decision
   if(S.screen=='play'&&S.actions<=0&&!S.guess&&!S.punish&&!crateEnc){label='End Turn';fn=()=>doEndTurn()}
   else if(S.screen=='portal'&&S.pendingPortal){let p=S.setupPlayer;
@@ -2599,13 +3095,16 @@ function updateCenterPrompt(){let label=null,fn=null;
 let updateEndTurnOverlay=updateCenterPrompt; // earlier name, kept for tests
 endTurnOverlay.onclick=()=>{if(centerPromptAction)centerPromptAction()};
 let lastRenderSig=null;
-function render(){document.getElementById('boardWrap').style.visibility=S.screen=='menu'?'hidden':'visible'; // board not shown until setup (title/menu screens are clean parchment)
+function render(){if(!tutorialActive)renderTutorialPanel();document.getElementById('boardWrap').style.visibility=S.screen=='menu'?'hidden':'visible'; // board not shown until setup (title/menu screens are clean parchment)
  if(S.screen!='menu'&&typeof hideHome=='function')hideHome();syncMusic();scheduleAutosave();let sig=S.screen+'|'+(S.final?1:0);
  if(lastRenderSig!==null&&sig!==lastRenderSig)takeSnapshot();lastRenderSig=sig;
  draw();controls.innerHTML='';updateCenterPrompt();
  let add=(label,fn,opts={})=>{let b=document.createElement('button');b.textContent=label;b.onclick=fn;
    if(opts.disabled)b.disabled=true;if(opts.sel)b.className='sel';if(opts.cls)b.classList.add(opts.cls);
    controls.appendChild(b);return b};
+ if(tutorialActive){let step=tutStep();
+  setLivesStatus(`${step.section}: ${step.title}`,`Step ${tutorialIndex+1} of ${TUTORIAL_STEPS.length} · Actions ${S.actions}`);
+  tutorialControls(add);renderTutorialPanel();return}
  if(S.screen=='menu'){statusEl.textContent='Remastered';return}
  if(S.screen=='portal'){let p=S.setupPlayer;statusEl.textContent=`${S.names[p]}: place Portal on ${S.names[enemy(p)]}'s side`;
   add('Confirm Portal Placement',()=>confirmPortal(p),{disabled:!S.pendingPortal});return}
@@ -3115,7 +3614,7 @@ function netRevive(o){undoClear();let keepSel=S.selected,keepFinal=S.final,keepB
  S.selected=netActor()==NET.me?keepSel:0;
  crateEnc=null;throneCrumble=null;passPending=null;recoveryPending=false;
  boardHidden=false;passOverlay.classList.add('hidden');hideCard();currentPromptId=null;currentPromptOwner=null}
-async function netPoll(){if(!NET)return;
+async function netPoll(){if(!NET||(typeof tutorialActive!='undefined'&&tutorialActive))return;
  try{let room=await netGetRoom();if(!room||!room.meta){netBanner('Room closed.');return}
   NET.presence=room.presence||{};
   if(NET.started&&!netInSetup())netFxReceive(room); // opponent Death/crumble overlays
@@ -3288,7 +3787,7 @@ cv.addEventListener('pointerdown',e=>{
  if(netIsOnline()&&!netMyTurn()){e.stopImmediatePropagation();e.preventDefault()}},
  true);
 
-window.IDG={get NET(){return NET},netActor,netMyTurn,netPoll,netPush,netPushSetup,netFxEmit,netFxReceive,queueRemoteFx,clearRemoteFx,get remoteFxActive(){return remoteFxActive},get remoteFxQueue(){return remoteFxQueue},netMergeOpponentSetup,netCheckSetupProgress,confirmPortal,netRematch,playAgain,get S(){return S},PALETTES,STYLES,get appearance(){return appearance},get settingsTab(){return settingsTab},applyAppearance,currentPalette,APPEARANCE_KEY,newState,randomSetup,lockSetup,placeSetupPiece,placeSetupCrate,syncSetupChars,throneOrder,setupTask,setupComplete,layoutSetup,bfs,validStep,serialize,deserialize,captureSetupSnapshot,captureStartSetup,render,menu,homeMenu,playMenu,startHome,hideHome,get homeView(){return homeView},appearAnims,triggerAppear,appearScale,APPEAR_MS,removeAnims,triggerRemove,animateRemove,removeScale,REMOVE_MS,capturedFlow,resolveLanding,wardenEncounter,throneCaptured,finishSacrifice,guessTap,startTurn,popupOwned,choiceOwned,resumePendingPrompt,presentPendingPrompt,executePendingPrompt,promptOwnerLocal,get encounterReveal(){return S.encounterReveal},draw,FADE_MS,takeSnapshot,wallImg,get crateEnc(){return crateEnc},crateEncounter,crateOpenPosition,CRATE_LAUNCH_MS,CRATE_DECLINE_MS,CRATE_OPEN_MS,CRATE_FLOAT_MS,CRATE_ANIM,crateImages,drawCrateAnim,_sampleCrate,livesHeartSrc,livesSkullSrc,setLivesStatus,passScreen,confirmPass,spendAction,kingBump,enemyKingAccounted,clearUncertain,sideOf,walkPath,checkPortalCapture,portalCells,isPortalCell,otherPortal,kingOnPortal,onPortal,pieceOccupies,kingDrawCells,kingDrawEntries,triggerPortalFade,portalFadeState,PORTAL_FADE_MS,get portalFade(){return portalFade},tileFill,PLAYER_COLORS,YELLOW_HEX,nomansColor,pickPlayerColor,tileColors,playActionSound,actionPitchSemis,actionSoundPlan,ACTION_BASE_SEMIS,ACTION_STEP_SEMIS,ACTION_MAX_SEMIS,playWump,WUMP_ITEMS,WUMP_PITCH_SEMIS,WUMP_VOLUME,playChestOpen,chestSoundPlan,CHEST_PITCH_SEMIS,wumpItemForAppear,wumpItemForRemove,get soundPrefs(){return soundPrefs},get gamePrefs(){return gamePrefs},PASS_DELAY_MS,passRemainingMs,sfxIsMuted,musicIsMuted,applyPlatform,get musicEl(){return musicEl},syncMusic,musicShouldPlay,musicTargetVolume,MUSIC_SCREENS,MUSIC_LEVEL,get musicLevel(){return musicLevel},get musicWanted(){return musicWanted},get musicUnlocked(){return musicUnlocked},get musicError(){return musicError},showRecovery,uiWatchdog,goMainMenu,get flowEpoch(){return flowEpoch},get passPending(){return passPending},get boardHidden(){return boardHidden},doEndTurn,updateEndTurnOverlay,updateCenterPrompt,get recoveryPending(){return recoveryPending},get lastRecoveryError(){return lastRecoveryError},CHAR_ANIM,charAnimState,charPose,charDesired,drawChar,onOwnThrone,playCharOneShot,charOneShot,get throneCrumble(){return throneCrumble},playThroneCrumble,throneCrumbleState,THRONE_WOBBLE_MS,THRONE_CRUMBLE_MS,isBotActing,botKick,botMayGuess,botChooseMove,canUndo,doUndo,undoClear,get undoStack(){return undoStack},undoStepEligible,botBeliefStep,botForget,botHumanKingVisible,effectiveViewer,listSavedGames,loadSavedGame,deleteSavedGame,flushAutosave,scheduleAutosave,sanitizeState,autosaveStateProblem,missingKingPlayer,gameTitleFor,migrateOldSlots,get currentGameId(){return currentGameId},get botBusy(){return botBusy},_sampleAction,_blendPose,_completeOrder,playDeath,deathHold,DEATH_MS};
+window.IDG={get NET(){return NET},netActor,netMyTurn,netPoll,netPush,netPushSetup,netFxEmit,netFxReceive,queueRemoteFx,clearRemoteFx,get remoteFxActive(){return remoteFxActive},get remoteFxQueue(){return remoteFxQueue},netMergeOpponentSetup,netCheckSetupProgress,confirmPortal,netRematch,playAgain,get S(){return S},PALETTES,STYLES,get appearance(){return appearance},get settingsTab(){return settingsTab},applyAppearance,currentPalette,APPEARANCE_KEY,newState,randomSetup,lockSetup,placeSetupPiece,placeSetupCrate,syncSetupChars,throneOrder,setupTask,setupComplete,layoutSetup,bfs,validStep,serialize,deserialize,captureSetupSnapshot,captureStartSetup,render,menu,homeMenu,playMenu,startHome,hideHome,get homeView(){return homeView},appearAnims,triggerAppear,appearScale,APPEAR_MS,removeAnims,triggerRemove,animateRemove,removeScale,REMOVE_MS,capturedFlow,resolveLanding,wardenEncounter,throneCaptured,finishSacrifice,guessTap,startTurn,popupOwned,choiceOwned,resumePendingPrompt,presentPendingPrompt,executePendingPrompt,promptOwnerLocal,get encounterReveal(){return S.encounterReveal},draw,FADE_MS,takeSnapshot,wallImg,get crateEnc(){return crateEnc},crateEncounter,crateOpenPosition,CRATE_LAUNCH_MS,CRATE_DECLINE_MS,CRATE_OPEN_MS,CRATE_FLOAT_MS,CRATE_ANIM,crateImages,drawCrateAnim,_sampleCrate,livesHeartSrc,livesSkullSrc,setLivesStatus,passScreen,confirmPass,spendAction,kingBump,enemyKingAccounted,clearUncertain,sideOf,walkPath,checkPortalCapture,portalCells,isPortalCell,otherPortal,kingOnPortal,onPortal,pieceOccupies,kingDrawCells,kingDrawEntries,triggerPortalFade,portalFadeState,PORTAL_FADE_MS,get portalFade(){return portalFade},tileFill,PLAYER_COLORS,YELLOW_HEX,nomansColor,pickPlayerColor,tileColors,playActionSound,actionPitchSemis,actionSoundPlan,ACTION_BASE_SEMIS,ACTION_STEP_SEMIS,ACTION_MAX_SEMIS,playWump,WUMP_ITEMS,WUMP_PITCH_SEMIS,WUMP_VOLUME,playChestOpen,chestSoundPlan,CHEST_PITCH_SEMIS,wumpItemForAppear,wumpItemForRemove,get soundPrefs(){return soundPrefs},get gamePrefs(){return gamePrefs},PASS_DELAY_MS,passRemainingMs,sfxIsMuted,musicIsMuted,applyPlatform,get musicEl(){return musicEl},syncMusic,musicShouldPlay,musicTargetVolume,MUSIC_SCREENS,MUSIC_LEVEL,get musicLevel(){return musicLevel},get musicWanted(){return musicWanted},get musicUnlocked(){return musicUnlocked},get musicError(){return musicError},showRecovery,uiWatchdog,goMainMenu,get flowEpoch(){return flowEpoch},get passPending(){return passPending},get boardHidden(){return boardHidden},doEndTurn,updateEndTurnOverlay,updateCenterPrompt,get recoveryPending(){return recoveryPending},get lastRecoveryError(){return lastRecoveryError},CHAR_ANIM,charAnimState,charPose,charDesired,drawChar,onOwnThrone,playCharOneShot,charOneShot,get throneCrumble(){return throneCrumble},playThroneCrumble,throneCrumbleState,THRONE_WOBBLE_MS,THRONE_CRUMBLE_MS,isBotActing,botKick,botMayGuess,botChooseMove,canUndo,doUndo,undoClear,get undoStack(){return undoStack},undoStepEligible,botBeliefStep,botForget,botHumanKingVisible,effectiveViewer,listSavedGames,loadSavedGame,deleteSavedGame,flushAutosave,scheduleAutosave,sanitizeState,autosaveStateProblem,missingKingPlayer,gameTitleFor,migrateOldSlots,get currentGameId(){return currentGameId},get botBusy(){return botBusy},get tutorialActive(){return tutorialActive},get tutorialIndex(){return tutorialIndex},get tutorialPhase(){return tutorialPhase},get tutorialDone(){return tutorialDone},TUTORIAL_STEPS,startTutorial,exitTutorial,tutorialGoto,tutorialNext,tutorialPrev,tutorialSkip,tutorialAction,writtenRules,_sampleAction,_blendPose,_completeOrder,playDeath,deathHold,DEATH_MS};
 applyPlatform();Promise.all([loadImages(),loadCharImages(),loadCrateImages()]).then(()=>{menu();render();startCharLoop()});
 </script>
 <script>
