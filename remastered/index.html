@@ -266,7 +266,7 @@ function newState(){return{screen:'menu',mode:'local',botSeen:new Set(),names:['
  turn:0,actions:6,actionsTotal:6,lives:[3,3],heart:[false,false],walls:[new Set(),new Set()],thrones:[{},{}],crates:[{},{}],
  portals:[null,null],discoveredWalls:[new Set(),new Set()],uncertainWalls:[new Set(),new Set()],discoveredThisTurn:[new Set(),new Set()],visited:[new Set(),new Set()],seenSpaces:[new Set(),new Set()],
  chars:[0,1].map(()=>[{name:'King',c:-1,r:-1,sacrificed:false},{name:'Warden 1',c:-1,r:-1,sacrificed:false},{name:'Warden 2',c:-1,r:-1,sacrificed:false}]),
- selected:0,setupPlayer:0,setupLocked:[false,false],setupTool:'king',setupThroneOrder:[[],[]],pendingPortal:null,guess:false,punish:false,respawn:null,sacrifice:null,pendingCapture:null,wardenRespawn:[[],[]],
+ selected:0,setupPlayer:0,setupLocked:[false,false],setupTool:'king',setupThroneOrder:[[],[]],pendingPortal:null,guess:false,punish:false,respawn:null,sacrifice:null,pendingCapture:null,wardenRespawn:[[],[]],pendingPrompt:null,pendingChoice:null,encounterReveal:null,
  revealedKing:new Set(),winner:null,final:false,startSetup:null,endSetup:null,boardView:'end',anim:null,busy:false,viewer:0}}
 S=newState();
 
@@ -817,10 +817,10 @@ function drawThroneCrumble(t,tc=throneCrumble){if(!tc)return;let st=throneCrumbl
 // of the hidden board is never revealed. A held Death (losing King) stays
 // in its dead pose until menu/rematch, matching the acting device.
 let remoteFxQueue=[],remoteFxActive=null,remoteFxRaf=0;
-function remoteFxDur(ev){return ev.hold?Infinity:ev.type=='crumble'?THRONE_CRUMBLE_MS:(ev.ms||1900)}
-function queueRemoteFx(ev){if(!ev||!['death','crumble'].includes(ev.type))return;
+function remoteFxDur(ev){return ev.hold?Infinity:ev.type=='crumble'?THRONE_CRUMBLE_MS:ev.type=='appear'?APPEAR_MS:ev.type=='remove'?REMOVE_MS:(ev.ms||1900)}
+function queueRemoteFx(ev){if(!ev||!['death','crumble','appear','remove'].includes(ev.type))return;
  if(!(ev.c>=0&&ev.c<7&&ev.r>=0&&ev.r<11))return;
- if(ev.type=='death'&&!([0,1].includes(ev.p)&&[0,1,2].includes(ev.i)))return;
+ if(['death','appear','remove'].includes(ev.type)&&!([0,1].includes(ev.p)&&[0,1,2].includes(ev.i)))return;
  if(ev.type=='crumble'&&![0,1].includes(ev.e))return;
  remoteFxQueue.push(ev);startRemoteFxLoop()}
 function clearRemoteFx(){remoteFxQueue.length=0;remoteFxActive=null}
@@ -829,7 +829,8 @@ function startRemoteFxLoop(){if(remoteFxRaf)return;
   if(!remoteFxActive&&remoteFxQueue.length&&!boardHidden&&!passPending&&
      overlay.classList.contains('hidden')&&S.screen!='menu'){
    let ev=remoteFxQueue.shift();remoteFxActive={...ev,t0:now};
-   if(ev.type=='crumble')triggerAppear(`throne-${ev.e}-${ev.c}-${ev.r}`)} // womp + throne wump
+   if(ev.type=='crumble')triggerAppear(`throne-${ev.e}-${ev.c}-${ev.r}`); // womp + throne wump
+   if(ev.type=='appear')triggerAppear(`piece-${ev.p}-${ev.i}`)} // Warden wumps in awake on the opponent's phone too
   if(remoteFxActive&&now-remoteFxActive.t0>=remoteFxDur(remoteFxActive)+80)remoteFxActive=null;
   if(!boardHidden&&overlay.classList.contains('hidden')&&S.screen!='menu')draw();
   if(remoteFxActive||remoteFxQueue.length)remoteFxRaf=requestAnimationFrame(step)};
@@ -837,6 +838,11 @@ function startRemoteFxLoop(){if(remoteFxRaf)return;
 function drawRemoteFx(t,type){let fx=remoteFxActive;if(!fx||fx.type!=type)return;
  if(type=='crumble'){drawThroneCrumble(t,fx);return}
  let[x,y]=cellXY(fx.c,fx.r);
+ if(type=='appear'||type=='remove'){ // Warden wump-in / reverse-wump-out ghost at the encounter cell only
+  let sc=type=='appear'?appearScale(`piece-${fx.p}-${fx.i}`,t):removeScale(fx,t);
+  let pose=_sampleAction('Idle',Math.max(0,(t-fx.t0)/1000));
+  drawChar(fx.p,fx.i,S.chars[fx.p][fx.i],x+cell/2,y+cell*1.02,
+   {poseOverride:{...pose,action:'Idle'},forced:sc||{sx:1,sy:1,rot:0,alpha:1}});return}
  let pose=_sampleAction('Death',Math.min((t-fx.t0)/1000,1.9)); // fall + hold, never loops
  drawChar(fx.p,fx.i,S.chars[fx.p][fx.i],x+cell/2,y+cell*1.02,
   {poseOverride:{...pose,action:'Death'},forced:{sx:1,sy:1,rot:0,alpha:1}})}
@@ -873,7 +879,9 @@ function triggerBoardAppear(snap){for(let p of[0,1]){
   for(let i=0;i<3;i++)if(chars[i]&&!chars[i].sacrificed&&chars[i].c>=0)triggerAppear(`piece-${p}-${i}`)}}
 function serialize(){let o=JSON.parse(JSON.stringify(S,(k,v)=>v instanceof Set?{__set:[...v]}:v));o.anim=null;o.busy=false;
  if(o.sacrifice)o.sacrifice={player:o.sacrifice.player,hasCapture:!!o.sacrifice.hasCapture,
-  capture:o.sacrifice.capture||(o.sacrifice.hasCapture?captureInfoFor(o.sacrifice.player):null)};
+  capture:o.sacrifice.capture||(o.sacrifice.hasCapture?captureInfoFor(o.sacrifice.player):null),
+  resumePlayer:o.sacrifice.resumePlayer,resumeActions:o.sacrifice.resumeActions||0,
+  afterRespawn:o.sacrifice.afterRespawn||null};
  return o}
 // Load/revive sanitizer (Jacob, Dec 29: King gone after Space reset mid-
 // redeploy). A save taken at ANY stage of capture/skull/sacrifice must resume
@@ -888,18 +896,34 @@ function sanitizeState(){if(!S||!Array.isArray(S.chars))return;
  if(S.respawn&&!(validPlayer(S.respawn.player)&&[0,1,2].includes(S.respawn.charIdx)))S.respawn=null;
  if(S.sacrifice&&!validPlayer(S.sacrifice.player))S.sacrifice=null;
  if(S.pendingCapture&&!(validPlayer(S.pendingCapture.p)&&validPlayer(S.pendingCapture.e)&&[0,1,2].includes(S.pendingCapture.charIdx)&&[1,2].includes(S.pendingCapture.wIdx)))S.pendingCapture=null;
+ // Owner-tagged prompts/choices (Jacob, Dec 30): a prompt whose owner does
+ // not match the pending flow is stale (the old wrong-phone button) — drop
+ // it; the flow itself (sacrifice/respawn/choice) still resumes below.
+ if(S.pendingPrompt&&!(validPlayer(S.pendingPrompt.owner)&&S.pendingPrompt.id&&S.pendingPrompt.title))S.pendingPrompt=null;
+ if(S.pendingChoice&&!(validPlayer(S.pendingChoice.owner)&&S.pendingChoice.id&&Array.isArray(S.pendingChoice.opts)))S.pendingChoice=null;
+ if(S.encounterReveal){let r=S.encounterReveal,w=validPlayer(r.p)&&S.chars[r.p]&&S.chars[r.p][r.i];
+  if(!w||w.sacrificed||!pieceOnBoard(w)||w.c!=r.c||w.r!=r.r)S.encounterReveal=null}
  if(!['play','respawn','wardenRespawn','sacrifice','win'].includes(S.screen)){
-  S.respawn=null;S.sacrifice=null;S.pendingCapture=null;return} // setup/portal/menu: pieces legitimately off-board
- if(S.screen=='win'){S.respawn=null;S.sacrifice=null;S.pendingCapture=null;return}
+  S.respawn=null;S.sacrifice=null;S.pendingCapture=null;S.pendingPrompt=null;S.pendingChoice=null;S.encounterReveal=null;return} // setup/portal/menu: pieces legitimately off-board
+ if(S.screen=='win'){S.respawn=null;S.sacrifice=null;S.pendingCapture=null;S.pendingChoice=null;S.encounterReveal=null;
+  if(S.pendingPrompt&&S.pendingPrompt.owner!=S.winner)S.pendingPrompt=null;return}
  // Throne sacrifice owed (popup/pass stage saves have screen='play').
- if(S.sacrifice){S.screen='sacrifice';
+ // Sacrifice resolves FIRST: a respawn/capture also owed (stuck combo from
+ // the old both-phones flow) is stashed behind it, never lost or parallel.
+ if(S.sacrifice){S.screen='sacrifice';S.pendingChoice=null;
+  if(S.pendingCapture&&!S.sacrifice.hasCapture){S.sacrifice.hasCapture=true;
+   S.sacrifice.capture={p:S.pendingCapture.p,charIdx:S.pendingCapture.charIdx,e:S.pendingCapture.e,wIdx:S.pendingCapture.wIdx}}
+  S.pendingCapture=null;
+  if(S.respawn&&!S.sacrifice.afterRespawn)S.sacrifice.afterRespawn=S.respawn;
+  S.respawn=null;
   if(S.sacrifice.hasCapture&&typeof S.sacrifice.afterCapture!='function'){
    let c=S.sacrifice.capture||captureInfoFor(S.sacrifice.player);S.sacrifice.capture=c;
    if(c)S.sacrifice.afterCapture=()=>capturedFlow(c.p,c.charIdx,c.e,c.wIdx)}
+  if(S.pendingPrompt&&S.pendingPrompt.owner!=S.sacrifice.player)S.pendingPrompt=null;
   if(S.mode=='bot')S.viewer=0;else if(S.mode!='online')S.viewer=S.sacrifice.player;
   return}
  // Capture decided but Death/removal/popup may not have run yet.
- if(S.pendingCapture){let{p,charIdx,e,wIdx,after}=S.pendingCapture;S.pendingCapture=null;
+ if(S.pendingCapture){let{p,charIdx,e,wIdx,after}=S.pendingCapture;S.pendingCapture=null;S.pendingChoice=null;
   let w=S.chars[e][wIdx];
   if(w&&!w.sacrificed){w.c=-1;w.r=-1;if(!S.wardenRespawn[e].includes(wIdx))S.wardenRespawn[e].push(wIdx)}
   let a=S.chars[p][charIdx];if(a){a.c=-1;a.r=-1}
@@ -918,13 +942,20 @@ function sanitizeState(){if(!S||!Array.isArray(S.chars))return;
  for(let p of[0,1])for(let i of[1,2]){let w=Array.isArray(S.chars)&&S.chars[p]&&S.chars[p][i];
   if(w&&!w.sacrificed&&!pieceOnBoard(w)&&!S.wardenRespawn[p].includes(i)&&
    !(S.respawn&&S.respawn.player==p&&S.respawn.charIdx==i))S.wardenRespawn[p].push(i)}
- if(S.respawn){S.screen='respawn';
+ if(S.respawn){S.screen='respawn';S.pendingChoice=null;
+  if(S.pendingPrompt&&S.pendingPrompt.owner!=S.respawn.player)S.pendingPrompt=null;
   if(S.mode=='bot')S.viewer=0;else if(S.mode!='online')S.viewer=S.respawn.player}
  else if(S.screen=='respawn'||S.screen=='sacrifice')S.screen='play';
- else if(S.screen=='wardenRespawn'&&!(S.wardenRespawn[S.turn]||[]).length)S.screen='play'}
+ else if(S.screen=='wardenRespawn'&&!(S.wardenRespawn[S.turn]||[]).length){S.screen='play';
+  if(S.pendingPrompt&&S.pendingPrompt.action&&S.pendingPrompt.action.kind=='wardenRedeploy')S.pendingPrompt=null}
+ // A Heart choice whose Warden/King is gone can never resolve: drop it so
+ // play (not a dead popup) is what resumes.
+ if(S.pendingChoice){let a=S.pendingChoice.action||{};
+  if(a.kind=='heartEncounter'){let w=S.chars[a.e]&&S.chars[a.e][a.wIdx],k=S.chars[a.p]&&S.chars[a.p][0];
+   if(!w||w.sacrificed||!pieceOnBoard(w)||!k||!pieceOnBoard(k)){S.pendingChoice=null;S.encounterReveal=null}}}}
 function missingKingPlayer(){if(!S||!Array.isArray(S.chars))return -1;
  let p=[0,1].find(p=>S.chars[p]&&S.chars[p][0]&&!pieceOnBoard(S.chars[p][0]));return p===undefined?-1:p}
-function deserialize(o){S=JSON.parse(JSON.stringify(o),(k,v)=>v&&v.__set?new Set(v.__set):v);if(!S.mode)S.mode='local';if(!S.botSeen)S.botSeen=new Set();if(!S.seenSpaces)S.seenSpaces=[new Set(S.visited[0]||[]),new Set(S.visited[1]||[])];undoClear();if(!S.uncertainWalls)S.uncertainWalls=[new Set(),new Set()];if(!S.discoveredThisTurn)S.discoveredThisTurn=[new Set(),new Set()];if(!S.setupThroneOrder)S.setupThroneOrder=[Object.keys(S.thrones[0]||{}),Object.keys(S.thrones[1]||{})];if(S.setupTool=='throne')S.setupTool='king';if(!S.setupLocked)S.setupLocked=[false,false];if(S.startSetup===undefined)S.startSetup=null;if(S.endSetup===undefined)S.endSetup=null;if(!['start','end'].includes(S.boardView)||(S.boardView=='start'&&!S.startSetup))S.boardView='end';if(S.screen=='setup')syncSetupChars(S.setupPlayer);S.anim=null;S.busy=false;flowEpoch++;sanitizeState();crateEnc=null;throneCrumble=null;appearAnims.clear();removeAnims.length=0;deathHold.clear();charOneShot.clear();portalFade=null;passPending=null;recoveryPending=false;boardHidden=false;passOverlay.classList.add('hidden');hideCard();render();if(S.mode=='bot')botKick()}
+function deserialize(o){S=JSON.parse(JSON.stringify(o),(k,v)=>v&&v.__set?new Set(v.__set):v);if(!S.mode)S.mode='local';if(!S.botSeen)S.botSeen=new Set();if(!S.seenSpaces)S.seenSpaces=[new Set(S.visited[0]||[]),new Set(S.visited[1]||[])];undoClear();if(!S.uncertainWalls)S.uncertainWalls=[new Set(),new Set()];if(!S.discoveredThisTurn)S.discoveredThisTurn=[new Set(),new Set()];if(!S.setupThroneOrder)S.setupThroneOrder=[Object.keys(S.thrones[0]||{}),Object.keys(S.thrones[1]||{})];if(S.setupTool=='throne')S.setupTool='king';if(!S.setupLocked)S.setupLocked=[false,false];if(S.startSetup===undefined)S.startSetup=null;if(S.endSetup===undefined)S.endSetup=null;if(!['start','end'].includes(S.boardView)||(S.boardView=='start'&&!S.startSetup))S.boardView='end';if(S.screen=='setup')syncSetupChars(S.setupPlayer);S.anim=null;S.busy=false;flowEpoch++;sanitizeState();crateEnc=null;throneCrumble=null;appearAnims.clear();removeAnims.length=0;deathHold.clear();charOneShot.clear();portalFade=null;passPending=null;recoveryPending=false;boardHidden=false;passOverlay.classList.add('hidden');hideCard();currentPromptId=null;render();resumePendingPrompt();if(S.mode=='bot')botKick()}
 // ---- Saved games (Jacob, Dec 29): no slots. Every local/bot game autosaves
 // itself under the players' names ("Jacob vs Bob"); Player 1 vs Player 2 is
 // "Untitled Game". Unlimited entries in localStorage, newest first, each
@@ -1034,14 +1065,113 @@ function showCard(html){syncMusic();try{let wasHidden=overlay.classList.contains
 function hideCard(){try{if(!overlay.classList.contains('hidden'))takeSnapshot()}catch(e){}
  backSlot.innerHTML='';overlay.classList.add('hidden')}
 let popupCb=null;
-function popup(title,body,btn='Okay',cb=null){popupCb=cb;showCard(`<h2>${title}</h2><p>${body}</p><div class="row"><button onclick="closePopup()">${btn}</button></div>`)}
-window.closePopup=()=>{hideCard();let cb=popupCb;popupCb=null;
+// ---- Owner-gated prompts (Jacob, Dec 30, 2026) ----
+// Every game prompt/popup/button/board-choice belongs to exactly one
+// player. Online: only that player's phone ever shows it — the waiting
+// phone gets status only and cannot act (the old bug showed the Warden
+// redeploy button on BOTH phones; tapping the wrong one froze the game).
+// Bot: the human never sees or clicks the bot's prompts — they auto-
+// resolve and the game moves forward. Local pass-and-play is unchanged:
+// the pass screen puts the device in the owner's hands first.
+// Decision prompts are serializable state (S.pendingPrompt /
+// S.pendingChoice with a plain-data action), recorded BEFORE they show,
+// so the owner's phone resumes them on sync/load and execution is
+// idempotent (executing clears the pending record first).
+let currentPromptId=null,currentPromptOwner=null,promptSeq=0,promptAutoTimer=0,promptAutoId=null;
+function netMeOrNull(){try{return typeof NET!='undefined'&&NET?NET.me:null}catch(e){return null}}
+function promptIsBot(owner){return S&&S.mode=='bot'&&owner===1}
+function promptOwnerLocal(owner){if(owner==null||owner===undefined)return true;
+ if(!S)return true;
+ if(S.mode=='bot')return owner!==1; // human device: bot prompts never show
+ if(S.mode=='online'){let me=netMeOrNull();return me==null||me===owner}
+ return true} // local: pass screen already handed the device to the owner
+function newPromptId(){return 'pr'+Date.now().toString(36)+'-'+(++promptSeq)+'-'+Math.random().toString(36).slice(2,7)}
+function schedulePromptAuto(id,fn){if(id&&id==promptAutoId)return; // watchdog/botDrive re-present must not starve the timer
+ clearTimeout(promptAutoTimer);promptAutoId=id;
+ promptAutoTimer=setTimeout(()=>{promptAutoId=null;try{fn()}catch(e){showRecovery(e)}},750)}
+function popup(title,body,btn='Okay',cb=null,owner=null){
+ if(owner!==null&&owner!==undefined&&!promptOwnerLocal(owner)){
+  // Bot's popup: auto-dismiss, never shown to the human. Opponent's
+  // online popup: never shown here and NOT executed here — cross-device
+  // decisions go through popupOwned so the owner resumes them.
+  if(promptIsBot(owner)&&cb)schedulePromptAuto(null,()=>{let r=cb();if(r&&r.catch)r.catch(showRecovery);
+   if(!passPending&&!recoveryPending)render()});
+  return}
+ popupCb=cb;currentPromptOwner=owner;
+ showCard(`<h2>${title}</h2><p>${body}</p><div class="row"><button onclick="closePopup()">${btn}</button></div>`)}
+window.closePopup=()=>{hideCard();let cb=popupCb;popupCb=null;currentPromptOwner=null;
  try{let r=cb&&cb();if(r&&r.catch)r.catch(showRecovery)}catch(e){showRecovery(e);return}
  if(passPending||recoveryPending)return; // cb started a pass/recovery: don't render over it
  try{render()}catch(e){showRecovery(e)}};
-function choice(title,body,opts,cb){showCard(`<h2>${title}</h2><p>${body}</p><div class="row">${opts.map((o,i)=>`<button data-i="${i}">${o}</button>`).join('')}</div>`);
- card.querySelectorAll('button').forEach(b=>b.onclick=()=>{hideCard();
+function choice(title,body,opts,cb,owner=null){
+ if(owner!==null&&owner!==undefined&&!promptOwnerLocal(owner)){
+  if(promptIsBot(owner))schedulePromptAuto(null,()=>{let r=cb(0);if(r&&r.catch)r.catch(showRecovery)});
+  return} // online opponent choice: choiceOwned carries it to the owner
+ currentPromptOwner=owner;
+ showCard(`<h2>${title}</h2><p>${body}</p><div class="row">${opts.map((o,i)=>`<button data-i="${i}">${o}</button>`).join('')}</div>`);
+ card.querySelectorAll('button').forEach(b=>b.onclick=()=>{hideCard();currentPromptOwner=null;
   try{let r=cb(+b.dataset.i);if(r&&r.catch)r.catch(showRecovery)}catch(e){showRecovery(e)}})}
+// Serializable owner prompt. action is plain data dispatched by
+// dispatchPromptAction, so it survives serialize/online sync/reload.
+function popupOwned(owner,title,body,btn,action){
+ S.pendingPrompt={id:newPromptId(),owner,title,body,btn:btn||'Okay',action:action||{kind:'render'}};
+ render();presentPendingPrompt()}
+function presentPendingPrompt(){let pr=S&&S.pendingPrompt;if(!pr)return false;
+ if(promptIsBot(pr.owner)){let id=pr.id;
+  schedulePromptAuto(id,()=>{if(S.pendingPrompt&&S.pendingPrompt.id==id)executePendingPrompt()});
+  return false}
+ if(!promptOwnerLocal(pr.owner)){ // waiting phone: status only, no button
+  if(currentPromptId==pr.id){hideCard();currentPromptId=null;currentPromptOwner=null}
+  return false}
+ if(currentPromptId==pr.id&&!overlay.classList.contains('hidden'))return true;
+ currentPromptId=pr.id;currentPromptOwner=pr.owner;popupCb=null;
+ showCard(`<h2>${pr.title}</h2><p>${pr.body}</p><div class="row"><button onclick="closePendingPrompt('${pr.id}')">${pr.btn}</button></div>`);
+ return true}
+window.closePendingPrompt=id=>{if(!S.pendingPrompt||S.pendingPrompt.id!=id)return;executePendingPrompt()};
+function executePendingPrompt(){let pr=S&&S.pendingPrompt;if(!pr)return false;
+ if(!promptIsBot(pr.owner)&&!promptOwnerLocal(pr.owner))return false; // wrong phone can never execute it
+ S.pendingPrompt=null;currentPromptId=null;currentPromptOwner=null;hideCard();
+ try{let r=dispatchPromptAction(pr.action||{kind:'render'},pr);
+  if(r&&r.catch)r.catch(showRecovery)}catch(e){showRecovery(e);return true}
+ if(!passPending&&!recoveryPending&&overlay.classList.contains('hidden'))render();
+ if(S.mode=='bot')botKick();
+ return true}
+function dispatchPromptAction(a,pr){switch(a.kind){
+ case 'endTurn':endTurnTo(a.to);return;
+ case 'startTurn':startTurn(a.player);return;
+ case 'heartUsed':
+  if(a.after=='endTurn')endTurnTo(a.to);
+  else if(a.after=='startTurn')startTurn(a.to);
+  else render();return;
+ default:render();return}} // render/sacrifice/respawn/wardenRedeploy/captured/skull/throneWin/gameStart/setup: screen already set
+function choiceOwned(owner,title,body,opts,action){
+ S.pendingChoice={id:newPromptId(),owner,title,body,opts,action};
+ render();presentPendingChoice()}
+function presentPendingChoice(){let ch=S&&S.pendingChoice;if(!ch)return false;
+ if(promptIsBot(ch.owner)){let id=ch.id,idx=(ch.action&&ch.action.botChoice)||0;
+  schedulePromptAuto(id,()=>{if(S.pendingChoice&&S.pendingChoice.id==id)executePendingChoice(idx)});
+  return false}
+ if(!promptOwnerLocal(ch.owner)){
+  if(currentPromptId==ch.id){hideCard();currentPromptId=null;currentPromptOwner=null}
+  return false}
+ if(currentPromptId==ch.id&&!overlay.classList.contains('hidden'))return true;
+ currentPromptId=ch.id;currentPromptOwner=ch.owner;popupCb=null;
+ showCard(`<h2>${ch.title}</h2><p>${ch.body}</p><div class="row">${ch.opts.map((o,i)=>`<button data-i="${i}" onclick="choosePendingChoice('${ch.id}',${i})">${o}</button>`).join('')}</div>`);
+ return true}
+window.choosePendingChoice=(id,i)=>{if(!S.pendingChoice||S.pendingChoice.id!=id)return;executePendingChoice(i)};
+function executePendingChoice(i){let ch=S&&S.pendingChoice;if(!ch)return false;
+ if(!promptIsBot(ch.owner)&&!promptOwnerLocal(ch.owner))return false;
+ S.pendingChoice=null;currentPromptId=null;currentPromptOwner=null;hideCard();
+ try{let r=dispatchChoiceAction(ch.action||{},i,ch);
+  if(r&&r.catch)r.catch(showRecovery)}catch(e){showRecovery(e);return true}
+ if(S.mode=='bot')botKick();
+ return true}
+// Owner phone (online sync / load / watchdog) resumes whatever decision
+// is owed; the waiting phone and the bot's human never see it.
+function resumePendingPrompt(){if(!S||passPending||recoveryPending)return false;
+ if(S.pendingChoice)return presentPendingChoice();
+ if(S.pendingPrompt)return presentPendingPrompt();
+ return false}
 // ---- pass-device + recovery: dedicated overlay, confirm-once, never a dead screen ----
 let passTimerInterval=0;
 function passRemainingMs(){return passPending&&passPending.readyAt?Math.max(0,passPending.readyAt-performance.now()):0}
@@ -1077,7 +1207,7 @@ function goMainMenu(){let keep={};try{keep={names:Array.isArray(S.names)?S.names
   colors:Array.isArray(S.colors)?S.colors.slice(0,2):null,memory:!!S.memory,
   movement:['anywhere','straight','adjacent'].includes(S.movement)?S.movement:'anywhere'}}catch(e){}
  flowEpoch++; // invalidate walk/crate/capture/etc. callbacks still in flight
- crateEnc=null;throneCrumble=null;clearRemoteFx();popupCb=null;appearAnims.clear();removeAnims.length=0;deathHold.clear();charOneShot.clear();
+ crateEnc=null;throneCrumble=null;clearRemoteFx();popupCb=null;currentPromptId=null;currentPromptOwner=null;clearTimeout(promptAutoTimer);appearAnims.clear();removeAnims.length=0;deathHold.clear();charOneShot.clear();
  passPending=null;clearPassTimer();recoveryPending=false;boardHidden=false;clearFadeSnapshot();
  S=newState();if(keep.names&&keep.names.length==2)S.names=keep.names;
  if(keep.colors&&keep.colors.length==2)S.colors=keep.colors;
@@ -1131,6 +1261,9 @@ function uiWatchdog(){try{syncMusic(); // safety net for any screen-change path
    try{draw()}catch(e){}renderPassCard()}
   return}
  if(recoveryPending){if(!passOverlayVisible())showRecovery(new Error('Recovery card vanished'));return}
+ // An owed owner prompt must always be reachable on the owner's device
+ // (and never on anyone else's): re-present it if its card vanished.
+ if((S.pendingPrompt||S.pendingChoice)&&overlay.classList.contains('hidden')){resumePendingPrompt();return}
  // Vanished main-menu UI (Jacob: UI hid, tap froze): menu has no controls
  // row, so the general check below excluded it and nothing restored it.
  if(S.screen=='menu'&&homeOverlay.classList.contains('hidden')&&(overlay.classList.contains('hidden')||(card.querySelectorAll('button').length==0&&!backSlot.querySelector('button')))){
@@ -1226,10 +1359,10 @@ window.rules=()=>showCard(`<h2>How to play</h2><div style="text-align:left">
 <p><b>Goal:</b> capture all 3 enemy Thrones.</p>
 <p>Each player secretly places 3 Thrones (King + 2 Wardens start on them), 1 Heart Crate, 1 Skull Crate and 10 Walls on their side, plus a Portal on the enemy side.</p>
 <p>On your turn you get actions = your lives × 2. Tap a piece, then tap where it should walk (1 action per space). Wardens stay on their own side and guard; only the King invades. The bar at the top shows lives as Hearts in each player's color — Player 1 on the left, Player 2 on the right — and a lost life becomes a Skull; the number after the turn name is the actions left.</p>
-<p>Land on an enemy Throne to capture it — the defender loses a life and sacrifices a Warden. Land on an enemy Warden and your King is sent back to a Throne (the Warden is removed too and redeploys next turn). A stored Heart can save you once.</p>
+<p>Move toward an enemy Throne with no Warden on it and your King walks onto the rubble and stays there — the defender loses a life and chooses a Warden to sacrifice, then you keep going with any actions you have left. If a Warden is sitting on that Throne, your King stops beside it: the Throne crumbles, the Warden wakes, your King falls, then that Warden falls too and is sacrificed automatically (no choice) while the defender loses a life and your King redeploys on a friendly Throne. Move toward a hidden enemy Warden who is not on a Throne and your King stops beside him as he wumps awake — your King falls where he stands, the Warden wumps away to redeploy on his owner's next turn, and your King redeploys on a friendly Throne. A stored Heart can save your King once: you will be asked before he falls (on a guarded Throne the Throne still crumbles, the defender still loses the life, and the guarding Warden is still lost). Every prompt, popup and choice appears only for the player who owns that decision — online, the other phone just waits; against the Bot, the Bot answers its own prompts.</p>
 <p>When your King reaches an enemy crate he stops beside it and the crate pops up, wobbling. Tap the crate to open it, or decline to leave it closed and step onto its space. Heart Crate stores a Heart. Skull Crate sends your King back. A King standing on a Portal exists on <b>both</b> Portals at once: his owner sees him on both, but the opponent sees him on neither — to the opponent a Portal is just empty space, even walking onto it. Tap a space beside either Portal to walk off that side (1 action per space, as normal); a path may also go in one Portal and out the other. Wardens treat a Portal as ordinary empty space and never use it. If your King <b>stops</b> on a Portal while an enemy Warden stands on a Portal, he is caught and sent back (passing through is safe). Opening a crate costs 1 action total, and afterwards your King steps onto the crate space for free (a Skull Crate sends him back instead). Each action spent makes one barefoot clop, higher each step; your last action ends with a low plop.</p>
 <p><b>Question-mark Walls:</b> when your King bumps into something on the enemy side and the enemy King could be hiding there, it shows as a Wall with a <b>?</b> — it might be a real Wall, or it might be their King. The other player is not told. Bump it again while their King is visible on your side and a real Wall is revealed plain (the ? wumps away); if their King could still be there, it stays a ? Wall. Walk onto a ? space when nothing is there and the ? vanishes as you pass through. This is King-to-King only; Wardens bump Walls exactly as before. Tapping into a Wall or ? Wall you already found this same turn is free — no action spent. Re-bumping a ? Wall from a previous turn costs an action, since that check is intentional.</p>
-<p><b>Guess Throne</b> (only before moving): guess a hidden Throne — it takes your whole turn, all of your actions. Wrong guess also costs you one of your own Walls.</p>
+<p><b>Guess Throne</b> (only before moving): guess a hidden Throne — it takes your whole turn, all of your actions. Guessing is not walking into the Warden: if a Warden sits on the guessed Throne he is lost automatically with no choice; otherwise the defender chooses a Warden to sacrifice. Wrong guess also costs you one of your own Walls.</p>
 <p><b>Saved Games:</b> your game saves itself as you play, named after the players (Player 1 vs Player 2 is an Untitled Game). Open Saved Games from the menu to load or delete any of them — keep as many as you like.</p>
 <p><b>Undo</b> takes back your last action — but only if it taught you nothing new. Moving on your own side, moving a Warden, or stepping onto an enemy space you had already seen can be undone. Finding a Wall, stepping onto an unseen enemy space, opening a crate, guessing, or capturing cannot.</p></div>
 <div class="row"><button class="back-btn" onclick="homeMenu()">Back</button></div>`);
@@ -1344,14 +1477,14 @@ window.startNames=(mode='local')=>{currentGameId=null;currentGameCreatedAt=0;cur
   S.memory=gamePrefs.spaceMemory=document.getElementById('mem').checked;saveGamePrefs();hideCard();portalSetup(0)}};
 
 function portalSetup(p){S.screen='portal';scheduleAutosave();S.setupPlayer=p;S.viewer=p;S.pendingPortal=null;
- popup(S.names[p]+' — Portal',`Place your Portal on ${S.names[enemy(p)]}'s side (${p==0?'bottom':'top'} half). Tap a space, then confirm.`,'Start',render)}
+ popup(S.names[p]+' — Portal',`Place your Portal on ${S.names[enemy(p)]}'s side (${p==0?'bottom':'top'} half). Tap a space, then confirm.`,'Start',render,p)}
 function confirmPortal(p){S.portals[p]=S.pendingPortal;S.pendingPortal=null;
  if(S.mode=='online'&&typeof NET!='undefined'&&NET){S.setupPlayer=p;S.viewer=p;
   if(S.portals[enemy(p)]){layoutSetup(p)}else{S.screen='portalWait';render()}
   if(typeof netPushSetup=='function')netPushSetup(true);return}
  if(p==0)passScreen(1,()=>portalSetup(1));else passScreen(0,()=>layoutSetup(0))}
 function layoutSetup(p){S.screen='setup';scheduleAutosave();S.setupPlayer=p;S.viewer=p;S.setupTool='king';syncSetupChars(p);
- popup(S.names[p]+' — Layout','Place your King, 2 Wardens, Heart + Skull Crates, and 10 Walls on your side. Or tap Random.','Let’s Build!',render)}
+ popup(S.names[p]+' — Layout','Place your King, 2 Wardens, Heart + Skull Crates, and 10 Walls on your side. Or tap Random.','Let’s Build!',render,p)}
 // Setup thrones are placed with King/Warden tools (Jacob, Dec 29): no
 // Warden 1/Warden 2 distinction in the UI. Internal names stay for game
 // logic/save compatibility; setupThroneOrder remembers placement order so
@@ -1400,7 +1533,7 @@ function randomSetup(p){let[a,b]=rowsFor(p),occ=new Set([...S.walls[p],...Object
  for(let n of['King','Warden 1','Warden 2'])if(!Object.values(S.thrones[p]).includes(n)){let k=free.pop();S.thrones[p][k]=n;throneOrder(p);triggerAppear(`throne-${p}-${k.replace(',','-')}`)}syncSetupChars(p);
  for(let n of['Heart','Skull'])if(!Object.values(S.crates[p]).includes(n)){let k=free.pop();S.crates[p][k]=n;triggerAppear(`crate-${p}-${k.replace(',','-')}`)}
  while(S.walls[p].size<10){let k=free.pop();S.walls[p].add(k);triggerAppear(`wall-${p}-${k.replace(',','-')}`)}render()}
-function lockSetup(p){if(!setupComplete(p)){popup('Incomplete setup','You must place exactly 3 Thrones, 10 Walls, and both Crates.');return}
+function lockSetup(p){if(!setupComplete(p)){popup('Incomplete setup','You must place exactly 3 Thrones, 10 Walls, and both Crates.','Okay',null,p);return}
  // pieces start on their thrones
  for(let[k,n]of Object.entries(S.thrones[p])){let i=n=='King'?0:n=='Warden 1'?1:2,[c,r]=parse(k);S.chars[p][i].c=c;S.chars[p][i].r=r}
  if(!S.setupLocked)S.setupLocked=[false,false];S.setupLocked[p]=true;
@@ -1409,7 +1542,7 @@ function lockSetup(p){if(!setupComplete(p)){popup('Incomplete setup','You must p
   if(typeof netCheckSetupProgress=='function')netCheckSetupProgress();return}
  if(p==0)passScreen(1,()=>layoutSetup(1));
  else passScreen(0,()=>{undoClear();S.turn=0;S.viewer=0;S.actions=S.actionsTotal=S.lives[0]*2;S.discoveredThisTurn=[new Set(),new Set()];S.screen='play';captureStartSetup();
-  popup('Game start!',`${S.names[0]} starts with ${S.actions} actions. Seek out and land on ${S.names[1]}'s Thrones. Wardens lie in wait!`,'Fight!',render)})}
+  popup('Game start!',`${S.names[0]} starts with ${S.actions} actions. Seek out and land on ${S.names[1]}'s Thrones. Wardens lie in wait!`,'Fight!',render,0)})}
 
 
 // ---- Undo last action (Jacob, Dec 29) ----
@@ -1445,7 +1578,7 @@ function undoStepEligible(p,charIdx,c,r){
  return true} // own side / no-man's-land
 function canUndo(){let t=undoStack[undoStack.length-1];
  return !!(t&&t.eligible&&t.snap&&S&&S.screen=='play'&&t.player==S.turn
-  &&!S.busy&&!S.guess&&!S.punish&&!crateEnc&&!passPending&&!boardHidden
+  &&!S.busy&&!S.guess&&!S.punish&&!crateEnc&&!passPending&&!boardHidden&&!S.pendingPrompt&&!S.pendingChoice&&!S.sacrifice&&!S.respawn
   &&!recoveryPending&&overlay.classList.contains('hidden')
   &&!(S.mode=='bot'&&S.turn==1)
   &&(typeof netMyTurn!='function'||netMyTurn()))}
@@ -1612,6 +1745,20 @@ async function walkPath(charIdx,path){let ep=flowEpoch;S.busy=true;let p=S.turn,
    if(st=='ENEMY_WALL'){markVisited(p,c,r);S.discoveredWalls[p].add(key(c,r));S.discoveredThisTurn[p].add(key(c,r));spendAction();triggerAppear(`wall-${enemy(p)}-${c}-${r}`);undoRecord(undoSnap,undoActions,false);break}
    if(st!='OK')break;
    if(charIdx==0)clearUncertain(p,c,r); // empty ? space: ? vanishes, King walks through
+   // Warden encounter (Jacob, Dec 30): the King NEVER walks onto an enemy
+   // Warden's space. He stops on the previous space (path stops here), the
+   // attempted step costs 1 action, and the Warden wumps in awake — on a
+   // Throne the Throne crumbles first and he wakes during the crumble.
+   // (A Warden on a Portal is the portal rule instead: passing through is
+   // safe, stopping there is caught by checkPortalCapture.)
+   let encWIdx=charIdx==0&&!isPortalCell(c,r)
+     ?S.chars[enemy(p)].findIndex((w,i)=>i>0&&!w.sacrificed&&w.c==c&&w.r==r):-1;
+   if(encWIdx>0){markVisited(p,c,r);spendAction();undoRecord(undoSnap,undoActions,false);
+    let encThrone=S.thrones[enemy(p)][key(c,r)]!==undefined;
+    if(encThrone)delete S.thrones[enemy(p)][key(c,r)];
+    stoppedByPopup=true;
+    await wardenEncounter(p,enemy(p),encWIdx,c,r,encThrone);if(ep!=flowEpoch)return;
+    render();break}
   // Crate encounter: King stops on the adjacent space, never walks onto the
   // crate. The attempted entry step is charged now (Legacy cost): declining
   // walks onto the space for that same action, opening spends it opening
@@ -1688,25 +1835,19 @@ async function checkPortalCapture(p,charIdx,opts={}){let ep=flowEpoch,e=enemy(p)
   if(!kingOnPortal(p))return'none';
   let wIdx=S.chars[e].findIndex((w,i)=>i>0&&!w.sacrificed&&isPortalCell(w.c,w.r));
   if(wIdx<0)return'none';
-  if(S.heart[p]){let i=await new Promise(res=>choice('Warden encounter!','An enemy Warden is on a Portal! Use your stored Heart to avoid capture?',['Use Heart','No'],res));
-   if(ep!=flowEpoch)return'captured';
-   if(i==0){S.heart[p]=false;let w=S.chars[e][wIdx],wc=w.c,wr=w.r;queueWarden(e,wIdx);
-     await animateRemove({kind:'piece',p:e,idx:wIdx,c:wc,r:wr});if(ep!=flowEpoch)return'captured';
-     popup('Heart used!','You avoided capture. The enemy Warden was defeated!','Continue',
-       opts.endTurnAfterHeart?()=>endTurnTo(e):render);return'heart'}}
+  if(S.heart[p]){ // Heart choice belongs to the King's owner (the mover)
+   choiceOwned(p,'Warden encounter!','An enemy Warden is on a Portal! Use your stored Heart to avoid capture?',
+    ['Use Heart','No'],{kind:'heartPortalKing',p,e,wIdx,endTurnAfterHeart:!!opts.endTurnAfterHeart});
+   return'pending'}
   await capturedFlow(p,0,e,wIdx);return'captured'}
  // Warden mover stopping on a Portal with the enemy dual King there.
  let w=S.chars[p][charIdx];
  if(w.sacrificed||!isPortalCell(w.c,w.r)||!kingOnPortal(e))return'none';
- if(S.heart[e]){ // offer Heart to the King's owner, on his own screen
-  await new Promise(res=>passScreen(e,async()=>{
-   let i=await new Promise(r2=>choice('Warden encounter!','An enemy Warden stopped on a Portal where your King stands! Use your stored Heart to avoid capture?',['Use Heart','No'],r2));
-   if(i==0){S.heart[e]=false;let wc=w.c,wr=w.r;queueWarden(p,charIdx);
-    await animateRemove({kind:'piece',p,idx:charIdx,c:wc,r:wr});
-    popup('Heart used!','Your King avoided capture. The enemy Warden was defeated!','Continue',()=>startTurn(e))}
-   else await capturedFlow(e,0,p,charIdx,'startCaptured');
-   res()}));
-  return'heart'}
+ if(S.heart[e]){ // offer Heart to the King's owner, on his own screen/phone
+  passScreen(e,()=>choiceOwned(e,'Warden encounter!',
+   'An enemy Warden stopped on a Portal where your King stands! Use your stored Heart to avoid capture?',
+   ['Use Heart','No'],{kind:'heartPortalWarden',p,e,charIdx}));
+  return'pending'}
  await capturedFlow(e,0,p,charIdx,'startCaptured');return'captured'}
 function animateStep(ch,c,r,fromOverride){let ep=flowEpoch;return new Promise(res=>{let from=fromOverride||[ch.c,ch.r],t0=performance.now(),dur=430,done=false;
  function frame(){if(done)return;if(ep!=flowEpoch){done=true;res();return}let f=Math.min(1,(performance.now()-t0)/dur);S.anim={ch,from,to:[c,r],f};draw();
@@ -1719,36 +1860,44 @@ async function resolveLanding(charIdx,opts={}){let ep=flowEpoch,p=S.turn,e=enemy
  // King on a Portal + enemy Warden on either Portal: NOT a capture while
  // passing through; checkPortalCapture decides when movement ends.
  if(charIdx==0&&kingOnPortal(p)&&!throne&&S.chars[e].some((w,i)=>i>0&&!w.sacrificed&&isPortalCell(w.c,w.r)))return false;
+ if(throne&&charIdx==0&&wIdx>0){
+  // Already standing on a guarded Throne (legacy save / portal overlap):
+  // same guarded-Throne outcome as walking toward it, no extra action.
+  if(!opts.throne)delete S.thrones[e][k];
+  await wardenEncounter(p,e,wIdx,ch.c,ch.r,true,true);return true}
  if(throne&&!opts.throne){delete S.thrones[e][k];
   // Fallback (already standing on it): crumble in place, no leap/sit.
   await playThroneCrumble(e,ch.c,ch.r);if(ep!=flowEpoch)return true;render()}
- if(wIdx>0&&S.heart[p]){let i=await new Promise(res=>choice('Warden encounter!','An enemy Warden is here! Use your stored Heart to avoid capture?',['Use Heart','No'],res));if(ep!=flowEpoch)return true;
-   if(i==0){S.heart[p]=false;let w=S.chars[e][wIdx],wc=w.c,wr=w.r;queueWarden(e,wIdx);
-     await animateRemove({kind:'piece',p:e,idx:wIdx,c:wc,r:wr});if(ep!=flowEpoch)return true;
-     if(throne)throneCaptured(p);else popup('Heart used!','You avoided capture. The enemy Warden was defeated!','Continue',render)}
-   else if(throne)throneCaptured(p,()=>capturedFlow(p,charIdx,e,wIdx),true,{p,charIdx,e,wIdx});
-   else await capturedFlow(p,charIdx,e,wIdx);
-   return true}
- if(throne){throneCaptured(p,wIdx>0?()=>capturedFlow(p,charIdx,e,wIdx):null,wIdx>0,wIdx>0?{p,charIdx,e,wIdx}:null);return true}
- if(wIdx>0){await capturedFlow(p,charIdx,e,wIdx);return true}
+ if(throne){ // Unguarded Throne: King stays on the rubble; defender picks a
+  // sacrifice (owner-only), then the attacker KEEPS any remaining actions.
+  throneCaptured(p,null,false,null,{resumePlayer:p,resumeActions:S.actions});return true}
+ if(wIdx>0){ // Warden mover landing on an enemy Warden (King encounters
+  // are intercepted in walkPath before he ever steps on). Heart choice
+  // belongs to the mover; only the captured piece plays Death.
+  if(S.heart[p]){choiceOwned(p,'Warden encounter!','An enemy Warden is here! Use your stored Heart to avoid capture?',
+    ['Use Heart','No'],{kind:'heartLanding',p,e,charIdx,wIdx});return true}
+  await capturedFlow(p,charIdx,e,wIdx);return true}
  if(S.crates[e][k]&&charIdx==0){await crateEncounter(p,ch.c,ch.r,true);return true} // crate on the landing space
- if(S.crates[e][k]){let i=(S.mode=='bot'&&p==1)?(Math.random()<.5?0:1) // bot: 50/50, no prompt
-   :await new Promise(res=>choice('Enemy crate found','Would you like to open this crate?',["Open","Leave closed"],res));if(ep!=flowEpoch)return true;
-   if(i==1)return true;
-   let type=S.crates[e][k];delete S.crates[e][k];
-   await animateRemove({kind:'crate',p:e,c:ch.c,r:ch.r,type});if(ep!=flowEpoch)return true;
-   if(type=='Heart'){if(S.heart[p])popup('Heart Crate','You found a Heart, but you already have one stored. The crate was discarded.','Okay',render);
-     else{S.heart[p]=true;popup('Heart Crate','You safely stored 1 Heart. It will prompt you when needed.','Awesome',render)}}
-   else{S.busy=true;render();await playDeath(p,charIdx);if(ep!=flowEpoch)return true;
-     S.respawn={player:p,charIdx:0,after:'play'}; // recorded before popup: autosave/reload resumes redeploy
-     popup('Skull Crate!','Your King has been sent back. Choose an empty friendly Throne.','Acknowledge',async()=>{
-     if(!S.respawn||S.respawn.player!=p||S.respawn.charIdx!=0){render();return} // already resumed elsewhere (online)
-     S.busy=true;render();
-     await animateRemove({kind:'piece',p,idx:charIdx,c:ch.c,r:ch.r,suppress:`piece-${p}-${charIdx}`});
-     deathHold.delete(p+'-'+charIdx);ch.c=-1;ch.r=-1;if(charIdx>0)queueWarden(p,charIdx);S.busy=false;
-     S.respawn={player:p,charIdx:0,after:'play'};S.screen='respawn';render()})}
-   return true}
+ if(S.crates[e][k]){let c=ch.c,r=ch.r;
+  if(S.mode=='bot'&&p==1){if(Math.random()<.5)await openWardenCrate(p,charIdx,c,r)} // bot: 50/50, no prompt
+  else choiceOwned(p,'Enemy crate found','Would you like to open this crate?',
+   ['Open','Leave closed'],{kind:'crateWarden',p,charIdx,c,r});
+  return true}
  return false}
+async function openWardenCrate(p,charIdx,c,r){let ep=flowEpoch,e=enemy(p),k=key(c,r),ch=S.chars[p][charIdx];
+ let type=S.crates[e][k];if(!type)return;
+ delete S.crates[e][k];S.busy=true;render();
+ await animateRemove({kind:'crate',p:e,c,r,type});if(ep!=flowEpoch)return;
+ if(type=='Heart'){S.busy=false;
+  if(S.heart[p])popupOwned(p,'Heart Crate','You found a Heart, but you already have one stored. The crate was discarded.','Okay',{kind:'render'});
+  else{S.heart[p]=true;popupOwned(p,'Heart Crate','You safely stored 1 Heart. It will prompt you when needed.','Awesome',{kind:'render'})}}
+ else{render();await playDeath(p,charIdx);if(ep!=flowEpoch)return;
+  await animateRemove({kind:'piece',p,idx:charIdx,c:ch.c,r:ch.r,suppress:`piece-${p}-${charIdx}`});
+  if(ep!=flowEpoch)return;
+  deathHold.delete(p+'-'+charIdx);ch.c=-1;ch.r=-1;if(charIdx>0)queueWarden(p,charIdx);S.busy=false;
+  S.respawn={player:p,charIdx:0,after:'play'};S.screen='respawn';
+  S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():p;
+  popupOwned(p,'Skull Crate!','Your King has been sent back. Choose an empty friendly Throne.','Acknowledge',{kind:'respawn'})}}
 
 // Opening position: beside the crate on the visual left/right. Crate at the
 // left edge -> King on its right; right edge -> King on its left; otherwise
@@ -1825,69 +1974,223 @@ async function crateEncounter(p,c,r,alreadyOn){let e=enemy(p),type=S.crates[e][k
    await animateStep(ch,c,r);
    if(isPortalCell(c,r)&&!kingOnPortal(p))triggerPortalFade(p,otherPortal([c,r]),'in',true);
    ch.c=c;ch.r=r;render()}}
- if(type=='Heart'){if(S.heart[p])popup('Heart Crate','You found a Heart, but you already have one stored. The crate was discarded.','Okay',render);
-   else{S.heart[p]=true;popup('Heart Crate','You safely stored 1 Heart. It will prompt you when needed.','Awesome',render)}}
+ if(type=='Heart'){if(S.heart[p])popupOwned(p,'Heart Crate','You found a Heart, but you already have one stored. The crate was discarded.','Okay',{kind:'render'});
+   else{S.heart[p]=true;popupOwned(p,'Heart Crate','You safely stored 1 Heart. It will prompt you when needed.','Awesome',{kind:'render'})}}
  else{S.busy=true;render();await playDeath(p,0); // Jacob: Death when the King opens a Skull crate
-   S.respawn={player:p,charIdx:0,after:'play'}; // recorded before popup: autosave/reload resumes redeploy
-   popup('Skull Crate!','Your King has been sent back. Choose an empty friendly Throne.','Acknowledge',async()=>{
-   if(!S.respawn||S.respawn.player!=p||S.respawn.charIdx!=0){render();return} // already resumed elsewhere (online)
-   S.busy=true;render();
    await animateRemove({kind:'piece',p,idx:0,c:ch.c,r:ch.r,suppress:`piece-${p}-0`});
    deathHold.delete(p+'-0');ch.c=-1;ch.r=-1;S.busy=false;
-   S.respawn={player:p,charIdx:0,after:'play'};S.screen='respawn';render()})}
+   S.respawn={player:p,charIdx:0,after:'play'};S.screen='respawn'; // recorded before popup: autosave/reload resumes redeploy
+   S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():p;
+   popupOwned(p,'Skull Crate!','Your King has been sent back. Choose an empty friendly Throne.','Acknowledge',{kind:'respawn'})}
  render();return'popup'}
 function queueWarden(owner,idx){let w=S.chars[owner][idx];w.c=-1;w.r=-1;if(!S.wardenRespawn[owner].includes(idx))S.wardenRespawn[owner].push(idx)}
-async function capturedFlow(p,charIdx,e,wIdx,respawnAfter='flip'){let ep=flowEpoch; // capturing warden also removed (legacy), attacker respawns, turn flips
+// ---- Warden encounters (Jacob, Dec 30, 2026) ----
+// King moves toward a hidden enemy Warden: he stops on the previous space
+// (walkPath already spent the attempted step), the Warden wumps in awake
+// on his space. On a Throne: sleeping Warden wumps in, Throne crumbles,
+// Warden wakes (Sleep-in-throne -> Idle) during the crumble. Then the
+// King's owner alone is offered a stored Heart. No Heart / declined:
+// King Death where he stands; off-Throne the Warden does NOT die — he
+// reverse-wumps away to redeploy on his owner's next turn while the King
+// redeploys first (sequential, never both waiting). On-Throne the Warden
+// then plays Death and is automatically sacrificed (no choice prompt),
+// the defender loses a life, and the King redeploys. Heart used: King
+// saved where he stands; off-Throne the Warden is defeated/queued as
+// before; on-Throne the Throne is still taken, the life still lost, and
+// the guarding Warden still automatically lost (flagged decision).
+async function wardenEncounter(p,e,wIdx,c,r,throne,alreadyCrumbled=false){
+ let ep=flowEpoch,w=S.chars[e][wIdx];
+ S.busy=true;S.encounterReveal={p:e,i:wIdx,c,r,awake:!throne};
+ triggerAppear(`piece-${e}-${wIdx}`); // wump in (sleeping in throne / awake)
+ if(typeof netFxEmit=='function')netFxEmit('appear',{p:e,i:wIdx,c,r});
+ render();
+ if(throne&&!alreadyCrumbled){
+  let reveal=S.encounterReveal;
+  setTimeout(()=>{if(S.encounterReveal===reveal&&!reveal.awake){reveal.awake=true;render()}},THRONE_WOBBLE_MS);
+  await playThroneCrumble(e,c,r);if(ep!=flowEpoch)return;
+  if(S.encounterReveal)S.encounterReveal.awake=true;render()}
+ else await crateSleep(APPEAR_MS);
+ if(ep!=flowEpoch)return;
+ S.busy=false;
+ if(S.heart[p]){choiceOwned(p,'Warden encounter!',
+   throne?'A Warden was guarding that Throne! Use your stored Heart to save your King? The Throne is still taken and the Warden still lost.'
+         :'An enemy Warden is here! Use your stored Heart to avoid capture?',
+   ['Use Heart','No'],{kind:'heartEncounter',p,e,wIdx,c,r,throne:!!throne});return}
+ await resolveEncounterDeath(p,e,wIdx,c,r,throne)}
+async function resolveEncounterDeath(p,e,wIdx,c,r,throne){
+ let ep=flowEpoch;
+ if(!throne){await capturedFlow(p,0,e,wIdx);return} // King Death adjacent, Warden reverse-wumps to redeploy queue
+ let w=S.chars[e][wIdx],king=S.chars[p][0],kc=king.c,kr=king.r;
+ S.busy=true;render();
+ await playDeath(p,0);if(ep!=flowEpoch)return; // King falls first, where he stands
+ await playDeath(e,wIdx);if(ep!=flowEpoch)return; // then the guarding Warden falls
+ if(typeof netFxEmit=='function')netFxEmit('remove',{p:e,i:wIdx,c,r});
+ await Promise.all([animateRemove({kind:'piece',p:e,idx:wIdx,c,r,reveal:true}),
+  animateRemove({kind:'piece',p,idx:0,c:kc,r:kr,suppress:`piece-${p}-0`})]);
+ if(ep!=flowEpoch)return;
+ deathHold.delete(p+'-0');deathHold.delete(e+'-'+wIdx);
+ w.sacrificed=true;w.c=-1;w.r=-1; // automatically sacrificed: no choice, no redeploy
+ S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=wIdx);
+ king.c=-1;king.r=-1;S.encounterReveal=null;S.busy=false;
+ S.lives[e]--;
+ if(S.lives[e]<=0){winThrone(p,e);return}
+ S.respawn={player:p,charIdx:0,after:'flip'};S.screen='respawn';
+ S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():p;
+ popupOwned(p,'Throne taken!',
+  `${S.names[e]} lost a life and their guarding Warden was sacrificed — but your King was caught. Choose an empty friendly Throne to redeploy him.`,
+  'Redeploy',{kind:'respawn'})}
+async function resolveHeartEncounter(a,useHeart){
+ let{p,e,wIdx,c,r,throne}=a,ep=flowEpoch,w=S.chars[e][wIdx];
+ if(!useHeart){await resolveEncounterDeath(p,e,wIdx,c,r,throne);return}
+ S.heart[p]=false;S.busy=true;render();
+ if(typeof netFxEmit=='function')netFxEmit('remove',{p:e,i:wIdx,c,r});
+ await animateRemove({kind:'piece',p:e,idx:wIdx,c,r,reveal:true});if(ep!=flowEpoch)return;
+ deathHold.delete(e+'-'+wIdx);S.encounterReveal=null;S.busy=false;
+ if(throne){w.sacrificed=true;w.c=-1;w.r=-1;
+  S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=wIdx);
+  S.lives[e]--;
+  if(S.lives[e]<=0){winThrone(p,e);return}
+  popupOwned(p,'Heart used!',
+   `Your King was saved. ${S.names[e]} lost a life and their guarding Warden was sacrificed. Keep going with your remaining actions.`,
+   'Continue',{kind:'render'});return}
+ queueWarden(e,wIdx); // defeated Warden redeploys on his owner's next turn
+ popupOwned(p,'Heart used!','You avoided capture. The enemy Warden was defeated!','Continue',{kind:'render'})}
+// Choice dispatch: plain-data actions, executed only by the owner (or the
+// bot automatically). See choiceOwned.
+async function dispatchChoiceAction(a,i){
+ switch(a.kind){
+  case 'heartEncounter':await resolveHeartEncounter(a,i==0);return;
+  case 'heartPortalKing':{
+   let{p,e,wIdx}=a;
+   if(i==0){S.heart[p]=false;let w=S.chars[e][wIdx],wc=w.c,wr=w.r;queueWarden(e,wIdx);
+    S.busy=true;render();
+    if(typeof netFxEmit=='function')netFxEmit('remove',{p:e,i:wIdx,c:wc,r:wr});
+    await animateRemove({kind:'piece',p:e,idx:wIdx,c:wc,r:wr,reveal:true});S.busy=false;
+    popupOwned(p,'Heart used!','You avoided capture. The enemy Warden was defeated!','Continue',
+     {kind:'heartUsed',after:a.endTurnAfterHeart?'endTurn':'render',to:e});return}
+   await capturedFlow(p,0,e,wIdx);return}
+  case 'heartPortalWarden':{
+   let{p,e,charIdx}=a; // p = Warden mover, e = King owner (choice owner)
+   if(i==0){S.heart[e]=false;let w=S.chars[p][charIdx],wc=w.c,wr=w.r;queueWarden(p,charIdx);
+    S.busy=true;render();
+    if(typeof netFxEmit=='function')netFxEmit('remove',{p,idx:charIdx,c:wc,r:wr});
+    await animateRemove({kind:'piece',p,idx:charIdx,c:wc,r:wr,reveal:true});S.busy=false;
+    popupOwned(e,'Heart used!','Your King avoided capture. The enemy Warden was defeated!','Continue',
+     {kind:'heartUsed',after:'startTurn',to:e});return}
+   await capturedFlow(e,0,p,charIdx,'startCaptured');return}
+  case 'heartLanding':{
+   let{p,e,charIdx,wIdx}=a;
+   if(i==0){S.heart[p]=false;let w=S.chars[e][wIdx],wc=w.c,wr=w.r;queueWarden(e,wIdx);
+    S.busy=true;render();
+    if(typeof netFxEmit=='function')netFxEmit('remove',{p:e,i:wIdx,c:wc,r:wr});
+    await animateRemove({kind:'piece',p:e,idx:wIdx,c:wc,r:wr,reveal:true});S.busy=false;
+    popupOwned(p,'Heart used!','You avoided capture. The enemy Warden was defeated!','Continue',{kind:'render'});return}
+   await capturedFlow(p,charIdx,e,wIdx);return}
+  case 'crateWarden':if(i==0)await openWardenCrate(a.p,a.charIdx,a.c,a.r);else render();return;
+  default:render();return}}
+async function capturedFlow(p,charIdx,e,wIdx,respawnAfter='flip'){let ep=flowEpoch;
+ // Idempotent: a second call for an already-owed redeploy never re-kills.
+ if(S.respawn&&S.respawn.player==p&&S.respawn.charIdx==charIdx&&!S.pendingCapture){
+  S.screen='respawn';resumePendingPrompt();render();return}
  S.pendingCapture={p,charIdx,e,wIdx,after:respawnAfter}; // serializable from entry: any autosave/reload stage resumes redeploy
- if(S.viewer!=p&&S.mode!='bot'){passScreen(p,()=>capturedFlow(p,charIdx,e,wIdx,respawnAfter));return} // animate only for the captured player, never leak hidden pieces (bot mode: human watches, no pass)
-let w=S.chars[e][wIdx],a=S.chars[p][charIdx],wc=w.c,wr=w.r,ac=a.c,ar=a.r;
+ if(S.mode=='local'&&S.viewer!=p){passScreen(p,()=>capturedFlow(p,charIdx,e,wIdx,respawnAfter));return} // animate only for the captured player locally (bot: human watches; online: fx replay + owner prompt on their phone)
+ let w=S.chars[e][wIdx],a=S.chars[p][charIdx],wc=w.c,wr=w.r,ac=a.c,ar=a.r;
  let wardenGone=w.sacrificed||wc<0||wr<0; // throne sacrifice may have taken this same Warden
  S.busy=true;render();
  // Jacob (Dec 29): only the captured piece plays Death; the capturing
  // Warden does NOT die (it still reverse-wumps out and redeploys).
  await playDeath(p,charIdx);if(ep!=flowEpoch)return;
- await Promise.all([...(wardenGone?[]:[animateRemove({kind:'piece',p:e,idx:wIdx,c:wc,r:wr})]),
+ if(!wardenGone&&typeof netFxEmit=='function')netFxEmit('remove',{p:e,i:wIdx,c:wc,r:wr});
+ await Promise.all([...(wardenGone?[]:[animateRemove({kind:'piece',p:e,idx:wIdx,c:wc,r:wr,reveal:true})]),
    animateRemove({kind:'piece',p,idx:charIdx,c:ac,r:ar,suppress:`piece-${p}-${charIdx}`})]);if(ep!=flowEpoch)return;
  deathHold.delete(p+'-'+charIdx);if(!wardenGone){queueWarden(e,wIdx)}else S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=wIdx);
- a.c=-1;a.r=-1;S.busy=false;S.pendingCapture=null;
- S.respawn={player:p,charIdx,after:respawnAfter}; // BEFORE the popup: this exact stage autosaved King-less (Jacob, Dec 29)
- popup('Captured!','An enemy Warden caught you! Choose an empty friendly Throne to respawn your piece.','Got it',()=>{
-  if(!S.respawn||S.respawn.player!=p||S.respawn.charIdx!=charIdx){render();return} // already resumed elsewhere (online)
-  // Jacob: walking onto a Warden on your own turn already has the device
-  // in your hands — no redundant pass-to-yourself. Go straight to respawn.
-  // (The pass at the top of capturedFlow still covers captures that happen
-  // on the opponent's turn, where the device really does change hands.)
-  S.screen='respawn';S.viewer=S.mode=='bot'?0:S.mode=='online'&&typeof NET!='undefined'&&NET?NET.me:p;render()})}
-function throneCaptured(p,afterCapture=null,hasCapture=false,capture=null){let e=enemy(p);S.lives[e]--;
- if(S.lives[e]<=0){S.winner=p;S.screen='win';S.endSetup=captureSetupSnapshot();S.boardView='end';S.final=false;S.sacrifice=null;S.pendingCapture=null;S.respawn=null; // Jacob: losing King plays Death
-  playDeath(e,0,DEATH_MS,{hold:true});render();
-  setTimeout(()=>{if(S.screen=='win'&&S.winner==p)popup('Throne taken!',`${S.names[e]} has lost their last life.`,'Victory!',render)},DEATH_MS);return}
- S.sacrifice={player:e,afterCapture,hasCapture,capture:capture||(hasCapture?captureInfoFor(e):null)}; // before popup: autosave/reload resumes sacrifice
- popup('Throne taken!',`${S.names[p]} discovered a Throne! ${S.names[e]} has lost 1 life and must sacrifice a Warden.`,'Sacrifice',()=>{
-  if(!S.sacrifice||S.sacrifice.player!=e||S.screen=='sacrifice'){render();return} // already resumed elsewhere (online)
-  passScreen(e,()=>{if(!S.sacrifice||S.sacrifice.player!=e){render();return}S.screen='sacrifice';S.viewer=S.mode=='bot'?0:S.mode=='online'&&typeof NET!='undefined'&&NET?NET.me:e;
-   // deadlock fallback (legacy had none): if both wardens off-board, sacrifice a queued one
-   let alive=[1,2].filter(i=>!S.chars[e][i].sacrificed);
-   if(alive.every(i=>S.chars[e][i].c<0)){let i=alive[0];S.chars[e][i].sacrificed=true;
-     S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=i);finishSacrifice()}
-   render()})})}
-function finishSacrifice(){if(!S.sacrifice)return;let{player:e,afterCapture,hasCapture,capture}=S.sacrifice;S.sacrifice=null;
+ a.c=-1;a.r=-1;S.busy=false;S.pendingCapture=null;S.encounterReveal=null;
+ S.respawn={player:p,charIdx,after:respawnAfter};S.screen='respawn'; // BEFORE the popup: this exact stage autosaved King-less (Jacob, Dec 29)
+ S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():p;
+ popupOwned(p,'Captured!','An enemy Warden caught you! Choose an empty friendly Throne to respawn your piece.','Got it',{kind:'respawn'})}
+function winThrone(p,e){S.winner=p;S.screen='win';S.endSetup=captureSetupSnapshot();S.boardView='end';S.final=false;
+ S.sacrifice=null;S.pendingCapture=null;S.respawn=null;S.pendingChoice=null;S.encounterReveal=null;
+ playDeath(e,0,DEATH_MS,{hold:true});render(); // Jacob: losing King plays Death
+ setTimeout(()=>{if(S.screen=='win'&&S.winner==p)
+  popupOwned(p,'Throne taken!',`${S.names[e]} has lost their last life.`,'Victory!',{kind:'throneWin'})},DEATH_MS)}
+function throneCaptured(p,afterCapture=null,hasCapture=false,capture=null,opts={}){let e=enemy(p);S.lives[e]--;
+ if(S.lives[e]<=0){winThrone(p,e);return}
+ S.sacrifice={player:e,afterCapture,hasCapture,capture:capture||(hasCapture?captureInfoFor(e):null),
+  resumePlayer:opts.resumePlayer!==undefined?opts.resumePlayer:p,
+  resumeActions:opts.resumeActions||0,afterRespawn:null}; // before popup: autosave/reload resumes sacrifice
+ S.screen='sacrifice';
+ // The sacrifice decision is the defender's alone: pass to them locally,
+ // suppress on the attacker's phone online, auto-resolve for the bot.
+ passScreen(e,()=>{
+  if(!S.sacrifice||S.sacrifice.player!=e){render();return}
+  S.screen='sacrifice';S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():e;
+  // deadlock fallback: if both wardens off-board, sacrifice a queued one
+  let alive=[1,2].filter(i=>!S.chars[e][i].sacrificed);
+  if(alive.length&&alive.every(i=>S.chars[e][i].c<0)){let i=alive[0];S.chars[e][i].sacrificed=true;
+    S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=i);finishSacrifice();return}
+  if(!alive.length){finishSacrifice();return}
+  popupOwned(e,'Throne taken!',`${S.names[p]} discovered a Throne! You have lost 1 life and must sacrifice a Warden.`,'Sacrifice',{kind:'sacrifice'})})}
+function finishSacrifice(){if(!S.sacrifice)return;
+ let{player:e,afterCapture,hasCapture,capture,resumePlayer,resumeActions,afterRespawn}=S.sacrifice;
+ S.sacrifice=null;S.pendingPrompt=null;
  if(hasCapture&&!afterCapture&&capture)afterCapture=()=>capturedFlow(capture.p,capture.charIdx,capture.e,capture.wIdx);
  S.screen='play'; // render() must never see sacrifice screen with no sacrifice (Jacob hiccup)
- if(hasCapture&&afterCapture){afterCapture();return}
+ if(hasCapture&&afterCapture){afterCapture();return} // legacy guarded-Throne saves
+ if(afterRespawn){ // stuck-combo repair: redeploy owed behind the sacrifice
+  S.respawn=afterRespawn;S.screen='respawn';
+  passScreen(afterRespawn.player,()=>{S.screen='respawn';
+   S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():afterRespawn.player;
+   popupOwned(afterRespawn.player,'Captured!','Choose an empty friendly Throne to respawn your piece.','Got it',{kind:'respawn'})});
+  return}
+ // Unguarded Throne (Jacob, Dec 30): attacker keeps remaining actions.
+ if(resumeActions>0&&resumePlayer!==undefined&&resumePlayer!==null){
+  let p=resumePlayer;
+  passScreen(p,()=>{S.screen='play';S.turn=p;S.actions=resumeActions;S.selected=0;
+   S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():p;
+   render();if(S.mode=='bot')botKick()});
+  return}
  endTurnTo(e)}
 function endTurnTo(p){passScreen(p,()=>startTurn(p))}
-function startTurn(p){undoClear();S.turn=p;S.viewer=S.mode=='online'&&typeof NET!='undefined'&&NET?NET.me:p;S.actions=S.actionsTotal=S.lives[p]*2;S.selected=0;S.guess=false;S.punish=false;S.revealedKing.clear();S.discoveredThisTurn=[new Set(),new Set()];
+function startTurn(p){undoClear();S.turn=p;S.viewer=S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():S.mode=='bot'?0:p;
+ S.actions=S.actionsTotal=S.lives[p]*2;S.selected=0;S.guess=false;S.punish=false;S.revealedKing.clear();S.discoveredThisTurn=[new Set(),new Set()];
  S.wardenRespawn[p]=S.wardenRespawn[p].filter(i=>!S.chars[p][i].sacrificed);
  if(S.wardenRespawn[p].length){S.screen='wardenRespawn';
-  popup('Warden redeploy','Your Warden caught a piece but died in the process. Select an empty friendly Throne to redeploy.','Redeploy',render)}
- else S.screen='play';sanitizeState();render()}
+  // Redeploy button belongs to the Warden's owner only (Dec 30 bug: it
+  // appeared on both phones). Online the other phone waits; bot auto.
+  popupOwned(p,'Warden redeploy','Your Warden caught a piece but died in the process. Select an empty friendly Throne to redeploy.','Redeploy',{kind:'wardenRedeploy'})}
+ else S.screen='play';sanitizeState();render();
+ if(S.mode=='bot')botKick()}
 async function guessTap(c,r){let ep=flowEpoch,p=S.turn,e=enemy(p),k=key(c,r);S.guess=false;
  undoStack.push({player:p,eligible:false,snap:null});
  if(S.thrones[e][k]!==undefined){delete S.thrones[e][k];
-  await playThroneCrumble(e,c,r);if(ep!=flowEpoch)return;S.busy=false;throneCaptured(p);return}
- if(S.walls[p].size){S.punish=true;popup('Incorrect guess!','That was not a hidden Throne. Destroy one of your own Walls — tap it.','Acknowledge',render)}
- else popup('Incorrect guess!','That was not a hidden Throne. You have no Walls to destroy. Lucky you!','Continue',render)}
+  let wIdx=S.chars[e].findIndex((w,i)=>i>0&&!w.sacrificed&&w.c==c&&w.r==r);
+  if(wIdx>0){ // Guessed guarded Throne: guessing is not walking into the
+   // Warden, so no King/Warden Death — crumble, Warden wakes, then he is
+   // automatically lost (no sacrifice choice), defender loses a life.
+   S.busy=true;S.encounterReveal={p:e,i:wIdx,c,r,awake:false};
+   triggerAppear(`piece-${e}-${wIdx}`);
+   if(typeof netFxEmit=='function')netFxEmit('appear',{p:e,i:wIdx,c,r});
+   render();
+   let reveal=S.encounterReveal;
+   setTimeout(()=>{if(S.encounterReveal===reveal&&!reveal.awake){reveal.awake=true;render()}},THRONE_WOBBLE_MS);
+   await playThroneCrumble(e,c,r);if(ep!=flowEpoch)return;
+   if(S.encounterReveal)S.encounterReveal.awake=true;render();
+   await crateSleep(APPEAR_MS);if(ep!=flowEpoch)return;
+   let w=S.chars[e][wIdx];
+   if(typeof netFxEmit=='function')netFxEmit('remove',{p:e,i:wIdx,c,r});
+   await animateRemove({kind:'piece',p:e,idx:wIdx,c,r,reveal:true});if(ep!=flowEpoch)return;
+   w.sacrificed=true;w.c=-1;w.r=-1;S.wardenRespawn[e]=S.wardenRespawn[e].filter(x=>x!=wIdx);
+   S.encounterReveal=null;S.busy=false;S.lives[e]--;
+   if(S.lives[e]<=0){winThrone(p,e);return}
+   passScreen(e,()=>{S.viewer=S.mode=='bot'?0:S.mode=='online'&&netMeOrNull()!=null?netMeOrNull():e;
+    popupOwned(e,'Throne taken!',`${S.names[p]} guessed your Throne! You lost a life and the Warden guarding it was sacrificed.`,'Continue',
+     {kind:'startTurn',player:e})});
+   return}
+  await playThroneCrumble(e,c,r);if(ep!=flowEpoch)return;S.busy=false;
+  throneCaptured(p,null,false,null,{resumePlayer:p,resumeActions:0});return}
+ if(S.walls[p].size){S.punish=true;
+  popupOwned(p,'Incorrect guess!','That was not a hidden Throne. Destroy one of your own Walls — tap it.','Acknowledge',{kind:'render'})}
+ else popupOwned(p,'Incorrect guess!','That was not a hidden Throne. You have no Walls to destroy. Lucky you!','Continue',{kind:'render'})}
 // ---- Jacob's character animations (Character Animations214.json: throne
 // leap/sit/get-out + fixed walk
 // version + his Z): Walk direction-aware between spaces, Idle when selected,
@@ -2000,7 +2303,10 @@ function effectiveViewer(){if(S.mode=='bot')return 0; // human keeps the view vs
  if(S.mode=='online'&&typeof NET!='undefined'&&NET)return NET.me; // online: always my side, even while opponent sacrifices
  return S.screen=='sacrifice'&&S.sacrifice?S.sacrifice.player:S.viewer}
 function charDesired(p,i,ch){if(deathHold.has(p+'-'+i))return'Death';if(S.screen=='win'&&S.final)return onOwnThrone(p,ch)?'Idle In throne':'Idle';let os=charOneShot.get(p+'-'+i);if(os)return os.action;
- let seated=onOwnThrone(p,ch);if(S.anim&&S.anim.ch==ch){let dc=S.anim.to[0]-S.anim.from[0],dr=S.anim.to[1]-S.anim.from[1];
+ let seated=onOwnThrone(p,ch);
+ if(S.encounterReveal&&S.encounterReveal.p==p&&S.encounterReveal.i==i)
+  return S.encounterReveal.awake?'Idle':'Sleep  in throne'; // guarded Throne: wakes during crumble
+ if(S.anim&&S.anim.ch==ch){let dc=S.anim.to[0]-S.anim.from[0],dr=S.anim.to[1]-S.anim.from[1];
    let dx=landscape?dr:dc,dy=landscape?dc:dr;
    return dx>0?'Walk Right':dx<0?'Walk Left':dy<0?'Walk Up':'Walk Down'}
  if(S.screen=='setup'&&p==S.setupPlayer)return'Idle In throne'; // setup: occupants idle in thrones so you can see who is who
@@ -2189,7 +2495,7 @@ function drawBoard(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.heig
  drawThroneCrumble(t);drawRemoteFx(t,'crumble');
  // pieces
  for(let p of[0,1])for(let i=0;i<3;i++){let ch=S.chars[p][i];if(ch.sacrificed||ch.c<0)continue;
-  if(remoteFxActive&&remoteFxActive.type=='death'&&remoteFxActive.p==p&&remoteFxActive.i==i)continue; // remote Death ghost is showing instead
+  if(remoteFxActive&&['death','appear','remove'].includes(remoteFxActive.type)&&remoteFxActive.p==p&&remoteFxActive.i==i)continue; // remote fx ghost is showing instead
   if(removeAnims.some(a=>a.suppress==`piece-${p}-${i}`))continue; // removal ghost is showing instead
   if(i==0){ // King: dual copies on portals for owner, neither for opponent,
    // capturer hidden on sacrifice screen; fading copy while stepping on/off.
@@ -2204,7 +2510,8 @@ function drawBoard(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.heig
       action:S.screen=='play'&&p==S.turn&&S.selected==0?'Idle':'Sleep'}:undefined;
     drawChar(p,i,ch,x+cell/2+dx,y+cell*1.02+bob,{flip,rot,alpha:entry.alpha,poseOverride})}
    continue}
-  if(p!=viewer&&!revealAll&&!deathHold.has(p+'-'+i))continue; // enemy wardens hidden, except capturing Warden playing Death (revealed by capture)
+  if(p!=viewer&&!revealAll&&!deathHold.has(p+'-'+i)
+   &&!(S.encounterReveal&&S.encounterReveal.p==p&&S.encounterReveal.i==i))continue; // enemy wardens hidden, except encounter/capturing Warden revealed to the King owner
   let[c,r]=[ch.c,ch.r];
   if(S.anim&&S.anim.ch==ch){let f=S.anim.f;c=S.anim.from[0]+(S.anim.to[0]-S.anim.from[0])*f;
    r=S.anim.from[1]+(S.anim.to[1]-S.anim.from[1])*f} // direction-aware Walk anim, no placeholder bob
@@ -2213,7 +2520,7 @@ function drawBoard(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.heig
   drawChar(p,i,ch,x+cell/2,y+cell*1.02,{})}
  // removal ghosts (reverse wump), drawn over the board
  for(let a of[...removeAnims]){let sc=removeScale(a,t);if(!sc)continue;
-  if(a.p!==undefined&&a.p!=viewer&&!revealAll&&['piece','throne','crate'].includes(a.kind)&&sideOf(a.r)!=viewer)continue; // hidden opponent removal (e.g. online sacrifice) never shows their side
+  if(a.p!==undefined&&a.p!=viewer&&!revealAll&&!a.reveal&&['piece','throne','crate'].includes(a.kind)&&sideOf(a.r)!=viewer)continue; // hidden opponent removal never shows their side; encounter Warden reverse-wumps in view
   let[x,y]=cellXY(a.c,a.r);
   if(a.kind=='wall')drawImg(wallImg(S.colors[a.p]),x+cell/2,y+cell/2,cell*.95,1,0,null,y+cell,sc);
   else if(a.kind=='qwall'){if(a.p==viewer){drawImg(wallImg(S.colors[enemy(a.p)]),x+cell/2,y+cell/2,cell*.95,1,0,null,y+cell,sc);
@@ -2225,7 +2532,7 @@ function drawBoard(){layout();if(boardHidden){ctx.clearRect(0,0,cv.width,cv.heig
   else if(a.kind=='crate')drawCrateAnim(x,y,a.type,a.action||'closed',(a.sec||0)+(a.action?(t-a.t0)/1000:0),{hideItem:false,color:S.colors[a.p],forced:sc});
   else if(a.kind=='portal')drawPortal(x+cell/2,y+cell/2,t,null,sc);
   else if(a.kind=='piece'){drawChar(a.p,a.idx,S.chars[a.p][a.idx],x+cell/2,y+cell*1.02,{forced:sc})}}
- drawRemoteFx(t,'death');
+ drawRemoteFx(t,'death');drawRemoteFx(t,'appear');drawRemoteFx(t,'remove');
  drawEncounterCrate(t);
  if(S.screen=='win'&&!S.final){ctx.fillStyle='rgba(0,0,0,.45)';ctx.fillRect(0,0,cv.width,cv.height);
   ctx.font=`${cell*.62}px 'UnifrakturMaguntia','Old English Text MT',serif`;ctx.textAlign='center';ctx.textBaseline='middle';
@@ -2278,7 +2585,7 @@ function playAgain(){hideCard();
  if(S.mode=='online'&&typeof NET!='undefined'&&NET&&typeof netRematch=='function'){netRematch();return}
  menu()}
 function updateCenterPrompt(){let label=null,fn=null;
- if(S&&!S.busy&&!boardHidden&&!passPending&&!recoveryPending&&overlay.classList.contains('hidden')&&!(S.mode=='online'&&typeof NET!='undefined'&&NET&&S.screen!='win'&&typeof netActor=='function'&&netActor()!=NET.me)&&!(S.mode=='bot'&&((S.screen=='play'&&S.turn==1)||((S.screen=='portal'||S.screen=='setup')&&S.setupPlayer==1)))){ // online: center prompt only on acting/passing player's screen, never waiting opponent
+ if(S&&!S.busy&&!boardHidden&&!passPending&&!recoveryPending&&overlay.classList.contains('hidden')&&!S.pendingPrompt&&!S.pendingChoice&&!(S.mode=='online'&&typeof NET!='undefined'&&NET&&S.screen!='win'&&typeof netActor=='function'&&netActor()!=NET.me)&&!(S.mode=='bot'&&isBotActing())){ // center prompt only for the player who owns the next decision
   if(S.screen=='play'&&S.actions<=0&&!S.guess&&!S.punish&&!crateEnc){label='End Turn';fn=()=>doEndTurn()}
   else if(S.screen=='portal'&&S.pendingPortal){let p=S.setupPlayer;
    label=S.mode=='online'?'Confirm Portal':`Confirm — Pass to ${S.names[p==0?1:0]}`;
@@ -2311,8 +2618,8 @@ function render(){document.getElementById('boardWrap').style.visibility=S.screen
   add(setupComplete(p)?'Clear':'Random',()=>{if(setupComplete(p)){for(let k of S.walls[p]){let[c,r]=parse(k);triggerRemove({kind:'wall',p,c,r})}for(let k of Object.keys(S.thrones[p])){let[c,r]=parse(k);triggerRemove({kind:'throne',p,c,r})}for(let[k,type]of Object.entries(S.crates[p])){let[c,r]=parse(k);triggerRemove({kind:'crate',p,c,r,type})}S.walls[p].clear();S.thrones[p]={};S.crates[p]={};if(S.setupThroneOrder)S.setupThroneOrder[p]=[];syncSetupChars(p);render()}else randomSetup(p)});
   add('Lock Setup',()=>lockSetup(p),{disabled:!setupComplete(p)});return}
  if(S.screen=='sacrifice'){if(!S.sacrifice){S.screen='play'}else{statusEl.textContent=S.mode=='bot'&&S.sacrifice.player==1?`${S.names[1]} is sacrificing a Warden…`:`${S.names[S.sacrifice.player]}: tap a Warden to sacrifice`;return}}
- if(S.screen=='respawn'){statusEl.textContent=`${S.names[S.respawn.player]}: tap an empty friendly Throne to respawn`;return}
- if(S.screen=='wardenRespawn'){statusEl.textContent=`${S.names[S.turn]}: tap an empty friendly Throne to redeploy your Warden`;return}
+ if(S.screen=='respawn'){statusEl.textContent=S.mode=='bot'&&S.respawn.player==1?`${S.names[1]} is redeploying…`:`${S.names[S.respawn.player]}: tap an empty friendly Throne to respawn`;return}
+ if(S.screen=='wardenRespawn'){statusEl.textContent=S.mode=='bot'&&S.turn==1?`${S.names[1]} is redeploying a Warden…`:`${S.names[S.turn]}: tap an empty friendly Throne to redeploy your Warden`;return}
  if(S.screen=='win'){let view=(S.boardView=='start'&&S.startSetup)?'start':'end';
   if(!S.final){statusEl.textContent=S.names[S.winner]+' wins!';
    add('Show Boards',()=>{S.final=true;S.boardView='end';triggerBoardAppear(S.endSetup);render()})}
@@ -2385,7 +2692,8 @@ cv.addEventListener('pointerdown',e=>{let rect=cv.getBoundingClientRect();
  if(c<0||c>=COLS||r<0||r>=ROWS)return;let k=key(c,r);
  if(crateEnc&&crateEnc.phase=='waiting'&&crateEnc.c==c&&crateEnc.r==r&&crateEnc.choose&&!(S.mode=='bot'&&crateEnc.p==1)){crateEnc.choose(true);return} // tap crate = open (never the bot's crate)
  if(S.busy||boardHidden)return;
- if(S.mode=='bot'&&isBotActing())return;
+ if((S.pendingPrompt||S.pendingChoice)&&!overlay.classList.contains('hidden'))return; // owner prompt first
+ if(S.mode=='bot'&&isBotActing())return; // human never acts for the bot
  if(S.screen=='portal'){let p=S.setupPlayer,[a,b]=rowsFor(enemy(p));if(r>=a&&r<b){if(S.pendingPortal&&(S.pendingPortal[0]!=c||S.pendingPortal[1]!=r))triggerRemove({kind:'portal',p,c:S.pendingPortal[0],r:S.pendingPortal[1]});S.pendingPortal=[c,r];triggerAppear(`portal-${p}`)}render();return}
  if(S.screen=='setup'){let p=S.setupPlayer,[a,b]=rowsFor(p);if(r<a||r>=b)return;
   if(S.portals[enemy(p)]&&key(...S.portals[enemy(p)])==k)return;
@@ -2398,7 +2706,8 @@ cv.addEventListener('pointerdown',e=>{let rect=cv.getBoundingClientRect();
  if(S.screen=='sacrifice'){let e=S.sacrifice.player;
   let i=S.chars[e].findIndex((w,idx)=>idx>0&&!w.sacrificed&&w.c==c&&w.r==r);
   if(i>0){let w=S.chars[e][i],wc=w.c,wr=w.r;w.sacrificed=true;w.c=-1;w.r=-1;S.busy=true;render();
-   let ep=flowEpoch;animateRemove({kind:'piece',p:e,idx:i,c:wc,r:wr}).then(()=>{if(ep!=flowEpoch)return;S.busy=false;finishSacrifice()})}return}
+   if(typeof netFxEmit=='function')netFxEmit('remove',{p:e,i,c:wc,r:wr});
+   let ep=flowEpoch;animateRemove({kind:'piece',p:e,idx:i,c:wc,r:wr,reveal:true}).then(()=>{if(ep!=flowEpoch)return;S.busy=false;finishSacrifice()})}return}
  if(S.screen=='respawn'||S.screen=='wardenRespawn'){
   let p=S.screen=='respawn'?S.respawn.player:S.turn;
   if(S.thrones[p][k]===undefined)return;
@@ -2457,8 +2766,11 @@ const BOT=1;
 function isBotActing(){return S.mode=='bot'&&(
  (S.screen=='play'&&S.turn==BOT)||
  ((S.screen=='portal'||S.screen=='setup')&&S.setupPlayer==BOT)||
- (S.screen=='sacrifice'&&S.sacrifice&&S.sacrifice.player==BOT)||
- (S.screen=='respawn'&&S.respawn&&S.respawn.player==BOT)||
+ (S.sacrifice&&S.sacrifice.player==BOT)||
+ (S.respawn&&S.respawn.player==BOT)||
+ (S.pendingPrompt&&S.pendingPrompt.owner==BOT)||
+ (S.pendingChoice&&S.pendingChoice.owner==BOT)||
+ (crateEnc&&crateEnc.p==BOT)||
  (S.screen=='wardenRespawn'&&S.turn==BOT))}
 window.startOnlineMode=()=>{if(typeof window.startOnline=='function'){window.startOnline();return}
  popup('Online','Online play with 4-digit room codes is being built. Local Pass-and-Play and Play vs Bot are ready now.','Okay',()=>menu())};
@@ -2468,15 +2780,13 @@ const botPick=a=>a.length?a[Math.floor(Math.random()*a.length)]:null;
 function botKick(){if(S.mode!='bot')return;clearTimeout(botTimer);
  botTimer=setTimeout(()=>{botDrive().catch(showRecovery)},250)}
 function botAutoPopup(){if(overlay.classList.contains('hidden'))return false;
- let h=card.querySelector('h2')?.textContent||'',body=card.querySelector('p')?.textContent||'';
+ // Owner prompts/choices for the bot never show (they auto-resolve in
+ // presentPendingPrompt/Choice); a visible card is the human's decision
+ // and the bot must wait — never click it, even on the bot's turn.
+ if(S.pendingPrompt||S.pendingChoice)return false;
+ if(currentPromptOwner!==null&&currentPromptOwner!==undefined)return currentPromptOwner==BOT;
  let btns=[...card.querySelectorAll('button')];if(!btns.length)return false;
- // Choice cards on the bot's turn: Use Heart / Open crate = first option.
- if(btns.length>1)return S.turn==BOT||(crateEnc&&crateEnc.p==BOT);
  if((S.screen=='portal'||S.screen=='setup')&&S.setupPlayer==BOT)return true;
- if(S.screen=='wardenRespawn'&&S.turn==BOT)return true;
- if(h=='Throne taken!')return body.startsWith(S.names[0]+' discovered'); // human captured: bot sacrifices next
- if(['Captured!','Heart Crate','Skull Crate!','Heart used!','Incorrect guess!'].includes(h))
-  return S.turn==BOT||(S.respawn&&S.respawn.player==BOT);
  return false}
 async function botDrive(){if(botBusy||S.mode!='bot'||recoveryPending)return;
  let state=S,ep=flowEpoch;botBusy=true;
@@ -2486,6 +2796,9 @@ async function botDrive(){if(botBusy||S.mode!='bot'||recoveryPending)return;
     if(crateEnc&&crateEnc.p==BOT&&crateEnc.phase=='waiting'&&crateEnc.choose){ // fallback only: bot crate normally auto-decides in crateEncounter
      crateEnc.choose(Math.random()<.5); // 50/50 open or decline (Jacob, Dec 29)
      await botSleep(400);continue}
+   if(S.pendingChoice||S.pendingPrompt){let owner=(S.pendingChoice||S.pendingPrompt).owner;
+    if(owner==BOT){resumePendingPrompt();await botSleep(850);continue} // auto-resolves hidden
+    return} // the human's decision: wait, never click it for them
    if(!overlay.classList.contains('hidden')){
     if(botAutoPopup()){await botSleep(750);if(S!==state||ep!=flowEpoch)return;
      let b=card.querySelector('button');if(b)b.click();await botSleep(350);continue}
@@ -2513,7 +2826,9 @@ async function botDrive(){if(botBusy||S.mode!='bot'||recoveryPending)return;
    if(S.screen=='sacrifice'&&S.sacrifice&&S.sacrifice.player==BOT){
     S.viewer=0;await botSleep(700);if(S!==state||ep!=flowEpoch)return;
     let alive=[1,2].filter(i=>!S.chars[BOT][i].sacrificed&&S.chars[BOT][i].c>=0);
-    if(!alive.length)return;
+    if(!alive.length){let q=[1,2].find(i=>!S.chars[BOT][i].sacrificed);
+     if(q){S.chars[BOT][q].sacrificed=true;S.wardenRespawn[BOT]=S.wardenRespawn[BOT].filter(x=>x!=q)}
+     finishSacrifice();continue}
     // Sacrifice the Warden farther from the human King if he is visible,
     // otherwise at random: keep the better-placed guard.
     let hk=S.chars[0][0],i=alive.length>1&&botHumanKingVisible()?
@@ -2600,7 +2915,7 @@ async function botTakeTurn(state,ep){let guard=0,botAvoid=new Set(),botPatrolled
   if(cells.length){S.guess=true;spendAllActions();render();
    await botSleep(600);if(S!==state||ep!=flowEpoch)return;
    let[c,r]=botPick(cells);await guessTap(c,r);render();botKick();return}}
- while(S===state&&ep==flowEpoch&&S.screen=='play'&&S.turn==BOT&&S.actions>0&&guard++<8){
+ while(S===state&&ep==flowEpoch&&S.screen=='play'&&S.turn==BOT&&S.actions>0&&!S.pendingChoice&&!S.pendingPrompt&&guard++<8){
   if(!overlay.classList.contains('hidden')||crateEnc){botKick();return}
   botMarkSeen();
   let move=botChooseMove(botAvoid);if(!move)break;
@@ -2616,7 +2931,7 @@ async function botTakeTurn(state,ep){let guard=0,botAvoid=new Set(),botPatrolled
     botAvoid.add(key(move.path[0][0],move.path[0][1])); // bumped/blocked: never retry this turn
   S.viewer=0;botMarkSeen();render();
   await botSleep(300)}
- if(S===state&&ep==flowEpoch&&S.screen=='play'&&S.turn==BOT&&
+ if(S===state&&ep==flowEpoch&&S.screen=='play'&&S.turn==BOT&&!S.pendingChoice&&!S.pendingPrompt&&
     overlay.classList.contains('hidden')&&!crateEnc&&!S.busy){
   await botSleep(450);if(S!==state||ep!=flowEpoch)return;
   if(S.screen=='play'&&S.turn==BOT)await doEndTurn()}}
@@ -2671,9 +2986,11 @@ let NET=null; // {code,me,token,seq,hash,pollTimer,pushTimer,applying,started,pr
 function netInSetup(){return S&&['portal','setup','portalWait','setupWait'].includes(S.screen)}
 function netActor(){if(!S)return null;
  if(netInSetup())return NET?NET.me:S.setupPlayer; // simultaneous setup: both act at once
+ if(S.pendingChoice)return S.pendingChoice.owner; // Heart/crate choice owner acts next
  if(S.sacrifice)return S.sacrifice.player; // pending flow recorded before its popup/pass
  if(S.respawn)return S.respawn.player;
  if(S.pendingCapture)return S.pendingCapture.p;
+ if(S.pendingPrompt)return S.pendingPrompt.owner;
  if(S.screen=='play'||S.screen=='wardenRespawn')return S.turn;
  if(S.screen=='win')return S.winner;
  return null}
@@ -2738,7 +3055,7 @@ function netApplySetupData(p,d){if(!d)return;
 function netStartPlay(){if(S.screen=='play')return;
  undoClear();S.turn=0;S.viewer=NET.me;S.setupPlayer=NET.me;S.selected=0;
  S.actions=S.actionsTotal=S.lives[0]*2;S.discoveredThisTurn=[new Set(),new Set()];S.screen='play';captureStartSetup();
- popup('Game start!',`${S.names[0]} starts with ${S.actions} actions. Seek out and land on ${S.names[1]}'s Thrones. Wardens lie in wait!`,'Fight!',render);
+ popup('Game start!',`${S.names[0]} starts with ${S.actions} actions. Seek out and land on ${S.names[1]}'s Thrones. Wardens lie in wait!`,'Fight!',render,0);
  render()}
 function netCheckSetupProgress(){if(!netIsOnline()||!netInSetup())return;
  let me=NET.me,opp=enemy(me);
@@ -2797,7 +3114,7 @@ function netRevive(o){undoClear();let keepSel=S.selected,keepFinal=S.final,keepB
  flowEpoch++;sanitizeState(); // same King/respawn/sacrifice repair as a local load; stale local flows die
  S.selected=netActor()==NET.me?keepSel:0;
  crateEnc=null;throneCrumble=null;passPending=null;recoveryPending=false;
- boardHidden=false;passOverlay.classList.add('hidden');hideCard()}
+ boardHidden=false;passOverlay.classList.add('hidden');hideCard();currentPromptId=null;currentPromptOwner=null}
 async function netPoll(){if(!NET)return;
  try{let room=await netGetRoom();if(!room||!room.meta){netBanner('Room closed.');return}
   NET.presence=room.presence||{};
@@ -2824,7 +3141,7 @@ function netApply(st){let before=S.chars.map(cs=>cs.map(c=>c.c+','+c.r));
  try{let o=JSON.parse(netDec(st.data,NET.code));netRevive(o);
   if(st.phase=='rematch'){NET.setupHash=null;netFxOut=[];clearRemoteFx();portalSetup(NET.me);netPushSetup(true)} // same room/players, no rejoin
   NET.seq=st.version||st.seq;NET.hash=netHash(netPayload());NET.started=true;
-  render();
+  render();resumePendingPrompt(); // owner phone shows its prompt; waiting phone never does
   S.chars.forEach((cs,p)=>cs.forEach((c,i)=>{
    if(c.c>=0&&before[p]&&before[p][i]!==c.c+','+c.r)
     triggerAppear('piece-'+p+'-'+i)}));
@@ -2971,7 +3288,7 @@ cv.addEventListener('pointerdown',e=>{
  if(netIsOnline()&&!netMyTurn()){e.stopImmediatePropagation();e.preventDefault()}},
  true);
 
-window.IDG={get NET(){return NET},netActor,netMyTurn,netPoll,netPush,netPushSetup,netFxEmit,netFxReceive,queueRemoteFx,clearRemoteFx,get remoteFxActive(){return remoteFxActive},get remoteFxQueue(){return remoteFxQueue},netMergeOpponentSetup,netCheckSetupProgress,confirmPortal,netRematch,playAgain,get S(){return S},PALETTES,STYLES,get appearance(){return appearance},get settingsTab(){return settingsTab},applyAppearance,currentPalette,APPEARANCE_KEY,newState,randomSetup,lockSetup,placeSetupPiece,placeSetupCrate,syncSetupChars,throneOrder,setupTask,setupComplete,layoutSetup,bfs,validStep,serialize,deserialize,captureSetupSnapshot,captureStartSetup,render,menu,homeMenu,playMenu,startHome,hideHome,get homeView(){return homeView},appearAnims,triggerAppear,appearScale,APPEAR_MS,removeAnims,triggerRemove,animateRemove,removeScale,REMOVE_MS,capturedFlow,resolveLanding,draw,FADE_MS,takeSnapshot,wallImg,get crateEnc(){return crateEnc},crateEncounter,crateOpenPosition,CRATE_LAUNCH_MS,CRATE_DECLINE_MS,CRATE_OPEN_MS,CRATE_FLOAT_MS,CRATE_ANIM,crateImages,drawCrateAnim,_sampleCrate,livesHeartSrc,livesSkullSrc,setLivesStatus,passScreen,confirmPass,spendAction,kingBump,enemyKingAccounted,clearUncertain,sideOf,walkPath,checkPortalCapture,portalCells,isPortalCell,otherPortal,kingOnPortal,onPortal,pieceOccupies,kingDrawCells,kingDrawEntries,triggerPortalFade,portalFadeState,PORTAL_FADE_MS,get portalFade(){return portalFade},tileFill,PLAYER_COLORS,YELLOW_HEX,nomansColor,pickPlayerColor,tileColors,playActionSound,actionPitchSemis,actionSoundPlan,ACTION_BASE_SEMIS,ACTION_STEP_SEMIS,ACTION_MAX_SEMIS,playWump,WUMP_ITEMS,WUMP_PITCH_SEMIS,WUMP_VOLUME,playChestOpen,chestSoundPlan,CHEST_PITCH_SEMIS,wumpItemForAppear,wumpItemForRemove,get soundPrefs(){return soundPrefs},get gamePrefs(){return gamePrefs},PASS_DELAY_MS,passRemainingMs,sfxIsMuted,musicIsMuted,applyPlatform,get musicEl(){return musicEl},syncMusic,musicShouldPlay,musicTargetVolume,MUSIC_SCREENS,MUSIC_LEVEL,get musicLevel(){return musicLevel},get musicWanted(){return musicWanted},get musicUnlocked(){return musicUnlocked},get musicError(){return musicError},showRecovery,uiWatchdog,goMainMenu,get flowEpoch(){return flowEpoch},get passPending(){return passPending},get boardHidden(){return boardHidden},doEndTurn,updateEndTurnOverlay,updateCenterPrompt,get recoveryPending(){return recoveryPending},get lastRecoveryError(){return lastRecoveryError},CHAR_ANIM,charAnimState,charPose,charDesired,drawChar,onOwnThrone,playCharOneShot,charOneShot,get throneCrumble(){return throneCrumble},playThroneCrumble,throneCrumbleState,THRONE_WOBBLE_MS,THRONE_CRUMBLE_MS,isBotActing,botKick,botMayGuess,botChooseMove,canUndo,doUndo,undoClear,get undoStack(){return undoStack},undoStepEligible,botBeliefStep,botForget,botHumanKingVisible,effectiveViewer,listSavedGames,loadSavedGame,deleteSavedGame,flushAutosave,scheduleAutosave,sanitizeState,autosaveStateProblem,missingKingPlayer,gameTitleFor,migrateOldSlots,get currentGameId(){return currentGameId},get botBusy(){return botBusy},_sampleAction,_blendPose,_completeOrder,playDeath,deathHold,DEATH_MS};
+window.IDG={get NET(){return NET},netActor,netMyTurn,netPoll,netPush,netPushSetup,netFxEmit,netFxReceive,queueRemoteFx,clearRemoteFx,get remoteFxActive(){return remoteFxActive},get remoteFxQueue(){return remoteFxQueue},netMergeOpponentSetup,netCheckSetupProgress,confirmPortal,netRematch,playAgain,get S(){return S},PALETTES,STYLES,get appearance(){return appearance},get settingsTab(){return settingsTab},applyAppearance,currentPalette,APPEARANCE_KEY,newState,randomSetup,lockSetup,placeSetupPiece,placeSetupCrate,syncSetupChars,throneOrder,setupTask,setupComplete,layoutSetup,bfs,validStep,serialize,deserialize,captureSetupSnapshot,captureStartSetup,render,menu,homeMenu,playMenu,startHome,hideHome,get homeView(){return homeView},appearAnims,triggerAppear,appearScale,APPEAR_MS,removeAnims,triggerRemove,animateRemove,removeScale,REMOVE_MS,capturedFlow,resolveLanding,wardenEncounter,throneCaptured,finishSacrifice,guessTap,startTurn,popupOwned,choiceOwned,resumePendingPrompt,presentPendingPrompt,executePendingPrompt,promptOwnerLocal,get encounterReveal(){return S.encounterReveal},draw,FADE_MS,takeSnapshot,wallImg,get crateEnc(){return crateEnc},crateEncounter,crateOpenPosition,CRATE_LAUNCH_MS,CRATE_DECLINE_MS,CRATE_OPEN_MS,CRATE_FLOAT_MS,CRATE_ANIM,crateImages,drawCrateAnim,_sampleCrate,livesHeartSrc,livesSkullSrc,setLivesStatus,passScreen,confirmPass,spendAction,kingBump,enemyKingAccounted,clearUncertain,sideOf,walkPath,checkPortalCapture,portalCells,isPortalCell,otherPortal,kingOnPortal,onPortal,pieceOccupies,kingDrawCells,kingDrawEntries,triggerPortalFade,portalFadeState,PORTAL_FADE_MS,get portalFade(){return portalFade},tileFill,PLAYER_COLORS,YELLOW_HEX,nomansColor,pickPlayerColor,tileColors,playActionSound,actionPitchSemis,actionSoundPlan,ACTION_BASE_SEMIS,ACTION_STEP_SEMIS,ACTION_MAX_SEMIS,playWump,WUMP_ITEMS,WUMP_PITCH_SEMIS,WUMP_VOLUME,playChestOpen,chestSoundPlan,CHEST_PITCH_SEMIS,wumpItemForAppear,wumpItemForRemove,get soundPrefs(){return soundPrefs},get gamePrefs(){return gamePrefs},PASS_DELAY_MS,passRemainingMs,sfxIsMuted,musicIsMuted,applyPlatform,get musicEl(){return musicEl},syncMusic,musicShouldPlay,musicTargetVolume,MUSIC_SCREENS,MUSIC_LEVEL,get musicLevel(){return musicLevel},get musicWanted(){return musicWanted},get musicUnlocked(){return musicUnlocked},get musicError(){return musicError},showRecovery,uiWatchdog,goMainMenu,get flowEpoch(){return flowEpoch},get passPending(){return passPending},get boardHidden(){return boardHidden},doEndTurn,updateEndTurnOverlay,updateCenterPrompt,get recoveryPending(){return recoveryPending},get lastRecoveryError(){return lastRecoveryError},CHAR_ANIM,charAnimState,charPose,charDesired,drawChar,onOwnThrone,playCharOneShot,charOneShot,get throneCrumble(){return throneCrumble},playThroneCrumble,throneCrumbleState,THRONE_WOBBLE_MS,THRONE_CRUMBLE_MS,isBotActing,botKick,botMayGuess,botChooseMove,canUndo,doUndo,undoClear,get undoStack(){return undoStack},undoStepEligible,botBeliefStep,botForget,botHumanKingVisible,effectiveViewer,listSavedGames,loadSavedGame,deleteSavedGame,flushAutosave,scheduleAutosave,sanitizeState,autosaveStateProblem,missingKingPlayer,gameTitleFor,migrateOldSlots,get currentGameId(){return currentGameId},get botBusy(){return botBusy},_sampleAction,_blendPose,_completeOrder,playDeath,deathHold,DEATH_MS};
 applyPlatform();Promise.all([loadImages(),loadCharImages(),loadCrateImages()]).then(()=>{menu();render();startCharLoop()});
 </script>
 <script>
