@@ -1390,9 +1390,9 @@ window.writtenRules=(from='menu')=>{writtenRulesReturn=from;showCard(`<h2>Writte
 <p><b>Goal:</b> capture all 3 enemy Thrones.</p>
 <p>Each player secretly places 3 Thrones (King + 2 Wardens start on them), 1 Heart Crate, 1 Skull Crate and 10 Walls on their side, plus a Portal on the enemy side.</p>
 <p>On your turn you get actions = your lives × 2. Tap a piece, then tap where it should walk (1 action per space). Wardens stay on their own side and guard; only the King invades. The bar at the top shows lives as Hearts in each player's color — Player 1 on the left, Player 2 on the right — and a lost life becomes a Skull; the number after the turn name is the actions left.</p>
-<p>Move toward an enemy Throne with no Warden on it and your King walks onto the rubble and stays there — the defender loses a life and chooses a Warden to sacrifice, then you keep going with any actions you have left. If a Warden is sitting on that Throne, your King stops beside it: the Throne crumbles, the Warden wakes, your King falls, then that Warden falls too and is sacrificed automatically (no choice) while the defender loses a life and your King redeploys on a friendly Throne. Move toward a hidden enemy Warden who is not on a Throne and your King stops beside him as he wumps awake — your King falls where he stands, the Warden wumps away to redeploy on his owner's next turn, and your King redeploys on a friendly Throne. A stored Heart can save your King once: you will be asked before he falls (on a guarded Throne the Throne still crumbles, the defender still loses the life, and the guarding Warden is still lost). Every prompt, popup and choice appears only for the player who owns that decision — online, the other phone just waits; against the Bot, the Bot answers its own prompts.</p>
-<p>When your King reaches an enemy crate he stops beside it and the crate pops up, wobbling. Tap the crate to open it, or decline to leave it closed and step onto its space. Heart Crate stores a Heart. Skull Crate sends your King back. A King standing on a Portal exists on <b>both</b> Portals at once: his owner sees him on both, but the opponent sees him on neither — to the opponent a Portal is just empty space, even walking onto it. Tap a space beside either Portal to walk off that side (1 action per space, as normal); a path may also go in one Portal and out the other. Wardens treat a Portal as ordinary empty space and never use it. If your King <b>stops</b> on a Portal while an enemy Warden stands on a Portal, he is caught and sent back (passing through is safe). Opening a crate costs 1 action total, and afterwards your King steps onto the crate space for free (a Skull Crate sends him back instead). Each action spent makes one barefoot clop, higher each step; your last action ends with a low plop.</p>
-<p><b>Question-mark Walls:</b> when your King bumps into something on the enemy side and the enemy King could be hiding there, it shows as a Wall with a <b>?</b> — it might be a real Wall, or it might be their King. The other player is not told. Bump it again while their King is visible on your side and a real Wall is revealed plain (the ? wumps away); if their King could still be there, it stays a ? Wall. Walk onto a ? space when nothing is there and the ? vanishes as you pass through. This is King-to-King only; Wardens bump Walls exactly as before. Tapping into a Wall or ? Wall you already found this same turn is free — no action spent. Re-bumping a ? Wall from a previous turn costs an action, since that check is intentional.</p>
+<p>Capture an enemy Throne with no Warden guarding it and your King stays on that space — the defender loses a life and chooses a Warden to sacrifice, then you keep going with any actions you have left. If a Warden is guarding that Throne, you still capture it and the defender loses a life, but the guarding Warden is lost automatically (no choice) and your King is sent back to redeploy on a friendly Throne. If your King runs into a hidden enemy Warden who is not on a Throne, your King is captured and sent back to redeploy, and the Warden disappears to redeploy on his owner's next turn. A stored Heart can save your King once: you will be asked before he is captured (on a guarded Throne you still capture the Throne, the defender still loses the life, and the guarding Warden is still lost). Every prompt, popup and choice appears only for the player who owns that decision — online, the other phone just waits; against the Bot, the Bot answers its own prompts.</p>
+<p>When your King reaches an enemy crate, it appears beside him. Tap the crate to open it, or decline to leave it closed and step onto its space. Heart Crate stores a Heart. Skull Crate sends your King back. A King standing on a Portal exists on <b>both</b> Portals at once: his owner sees him on both, but the opponent sees him on neither — to the opponent a Portal is just empty space, even walking onto it. Tap a space beside either Portal to walk off that side (1 action per space, as normal); a path may also go in one Portal and out the other. Wardens treat a Portal as ordinary empty space and never use it. If your King <b>stops</b> on a Portal while an enemy Warden stands on a Portal, he is caught and sent back (passing through is safe). Opening a crate costs 1 action total, and afterwards your King steps onto the crate space for free (a Skull Crate sends him back instead).</p>
+<p><b>Question-mark Walls:</b> when your King bumps into something on the enemy side and the enemy King could be hiding there, it shows as a Wall with a <b>?</b> — it might be a real Wall, or it might be their King. The other player is not told. Bump it again while their King is visible on your side and a real Wall is revealed plain (the ? disappears); if their King could still be there, it stays a ? Wall. Walk onto a ? space when nothing is there and the ? disappears and you pass through. This is King-to-King only; Wardens bump Walls exactly as before. Tapping into a Wall or ? Wall you already found this same turn is free — no action spent. Re-bumping a ? Wall from a previous turn costs an action, since that check is intentional.</p>
 <p><b>Guess Throne</b> (only before moving): guess a hidden Throne — it takes your whole turn, all of your actions. Guessing is not walking into the Warden: if a Warden sits on the guessed Throne he is lost automatically with no choice; otherwise the defender chooses a Warden to sacrifice. Wrong guess also costs you one of your own Walls.</p>
 <p><b>Saved Games:</b> your game saves itself as you play, named after the players (Player 1 vs Player 2 is an Untitled Game). Open Saved Games from the menu to load or delete any of them — keep as many as you like.</p>
 <p><b>Undo</b> takes back your last action — but only if it taught you nothing new. Moving on your own side, moving a Warden, or stepping onto an enemy space you had already seen can be undone. Finding a Wall, stepping onto an unseen enemy space, opening a crate, guessing, or capturing cannot.</p></div>
@@ -1526,12 +1526,12 @@ function tutInstruction(){let id=tutStep().id,p=tutorialPhase;
  if(id=='endturn')return 'The Hearts show lives: yours on the left, your opponent\'s on the right, and a Skull marks a lost life. Actions each turn are your lives times 2. You have 1 action left, so tap End Turn.';
  if(id=='basics-done')return 'That is the basics: build in secret, wake a piece, spend actions to move, find hidden Walls and Thrones, and end your turn. Keep going to learn crates, Hearts, Portals, guessing, question-mark Walls, Undo, and winning, or stop here and start playing.';
  if(id=='crate-heart')return p==0?'Tap the space below your King. A hidden crate is waiting there.':
-  'The crate is wobbling with something trapped inside. Tap the crate to open it, or use Decline to leave it closed and step onto its space. Opening or declining costs 1 action total.';
+  'A crate appeared. Tap it to open it, or use Decline to leave it closed and step onto its space. Opening or declining costs 1 action total.';
  if(id=='crate-skull')return p==0?'Tap the space below your King. Another hidden crate is waiting.':
   p==1?'Tap the crate to open it. Not every crate is kind. Declining is always an option in a real game.':
   'A Skull Crate sent your King back. Tap your King\'s empty Throne to redeploy him.';
  if(id=='heart-save')return p==0?'You have a Heart stored, shown under the turn name. Tap the space below your King.':
-  'A Warden was hiding there. Use your stored Heart to save your King, or say No and see what happens.';
+  'A Warden appeared there. Use your stored Heart to save your King, or say No and see what happens.';
  if(id=='portal')return p==0?'Tap your Portal on the enemy side to step onto it.':
   'Your King now exists on both Portals at once. You see him on both; your opponent sees him on neither. Tap the highlighted space beside the far Portal to walk off that side.';
  if(id=='guess')return p==0?'Guess Throne is only allowed before you move, and it takes your whole turn. Tap Guess Throne.':
@@ -1641,7 +1641,7 @@ async function tutTap(c,r){
   await tutMove(0,0,3,7,false);if(token!=tutorialToken)return;
   S.lives[1]=2;S.chars[1][2].sacrificed=true;S.chars[1][2].c=-1;S.chars[1][2].r=-1;
   tutorialBusy=false;
-  tutComplete('An unguarded Throne. It crumbled, your King walked onto the rubble and stays there, your opponent lost a life and must sacrifice a Warden, and you keep any actions you have left. Tap Next.');return}
+  tutComplete('That Throne was unguarded. You captured it, your opponent lost a life and must sacrifice a Warden, and you keep any actions you have left. Tap Next.');return}
  if(id=='guarded'){
   if(p==1){tutSet(0,0,3,1);triggerAppear('piece-0-0');
    tutComplete('When a Warden guards the Throne, that Warden is lost automatically with no choice, because the Throne he was protecting is gone. Tap Next.');return}
@@ -1664,7 +1664,7 @@ async function tutTap(c,r){
   S.chars[0][0].c=-1;S.chars[0][0].r=-1;
   S.chars[1][1].sacrificed=true;S.chars[1][1].c=-1;S.chars[1][1].r=-1;
   S.lives[1]=2;tutorialBusy=false;S.busy=false;tutorialPhase=1;
-  tutorialFeedback='The sleeping Warden wumped in, the Throne crumbled as he woke, your King fell, then the Warden fell too. Your opponent lost a life. Tap your King\'s empty Throne to redeploy.';
+  tutorialFeedback='A Warden appeared on that Throne — it was guarded. You captured the Throne and your opponent lost a life, but the Warden was lost and your King was sent back. Tap your King\'s empty Throne to redeploy.';
   render();return}
  if(id=='crate-heart'||id=='crate-skull'){
   spendAction();tutCrate(id=='crate-heart'?'Heart':'Skull');return}
@@ -1687,7 +1687,7 @@ async function tutTap(c,r){
    await playThroneCrumble(1,3,8);if(token!=tutorialToken)return;
    S.lives[1]=2;S.chars[1][2].sacrificed=true;S.chars[1][2].c=-1;S.chars[1][2].r=-1;
    tutorialBusy=false;
-   tutComplete('Correct. The Throne crumbled, your opponent lost a life and must sacrifice a Warden, and guessing still took your whole turn. If a Warden had been sitting on that Throne, he would be lost automatically. Tap Next.')}
+   tutComplete('Correct. You captured the Throne, your opponent lost a life and must sacrifice a Warden, and guessing still took your whole turn. If a Warden had been guarding that Throne, he would be lost automatically. Tap Next.')}
   return}
  if(id=='qwall'){
   if(p==0){spendAction();markVisited(0,3,7);S.uncertainWalls[0].add('3,7');
@@ -1695,7 +1695,7 @@ async function tutTap(c,r){
    tutorialPhase=1;render()}
   else if(p==2){spendAction();S.uncertainWalls[0].delete('3,7');
    S.discoveredWalls[0].add('3,7');triggerAppear('wall-1-3-7');
-   tutComplete('It was a real Wall all along, now revealed plain. If nothing had been there, the question mark would vanish and your King would walk through. This is King-to-King only; Wardens bump Walls as normal. Tap Next.')}
+   tutComplete('It was a real Wall all along. If nothing had been there, the question mark would disappear and your King would walk through. This is King-to-King only; Wardens bump Walls as normal. Tap Next.')}
   return}
  if(id=='undo'){tutorialBusy=true;await tutMove(0,0,3,5);
   if(token!=tutorialToken)return;tutorialBusy=false;tutorialPhase=1;render();return}
@@ -1722,9 +1722,9 @@ function tutAction(kind){
   animateRemove({kind:'piece',p:1,idx:1,c:3,r:7,suppress:'piece-1-1'}).then(()=>{
    if(token!=tutorialToken)return;S.encounterReveal=null;
    S.chars[1][1].c=-1;S.chars[1][1].r=-1;tutorialBusy=false;
-   tutComplete('Your Heart saved your King where he stands. The Warden is defeated and must redeploy on his owner\'s next turn, and you keep your remaining actions. Tap Next.')})}
+   tutComplete('Your Heart saved your King. The Warden disappeared and must redeploy on his owner\'s next turn, and you keep your remaining actions. Tap Next.')})}
  else if(kind=='heart-no'&&id=='heart-save'){
-  tutorialFeedback='Without the Heart, your King would fall where he stands, the Warden would wump away to redeploy, and you would redeploy your King. For practice, use the Heart.';
+  tutorialFeedback='Without the Heart, your King would be captured and sent back to redeploy, and the Warden would disappear to redeploy on his owner\'s next turn. For practice, use the Heart.';
   render()}
  else if(kind=='guess'&&id=='guess'&&(tutorialPhase==0||tutorialPhase==3)){
   S.guess=true;spendAllActions();tutorialPhase=tutorialPhase==0?1:4;
@@ -1903,12 +1903,12 @@ window.settings=(tab)=>{if(['appearance','sound','movement','game'].includes(tab
   </button>`).join('')}</div></div>`;
  else if(settingsTab=='sound')panel=`<div class="settings-panel" data-settings-panel="sound">
  <h3>Sound</h3>
- <p class="small">Music and Sound Effects switch separately, like the Legacy game. The soundtrack plays on the menu and setup screens and stops when the game starts. Each action you spend makes one barefoot clop, pitched noticeably higher with each step; your last action ends with a deeper low plop. Things appearing, landing, popping out, and being selected wump — each item (King, Warden, Wall, Throne, Crate, Portal) has its own wump.</p>
+ <p class="small">Music and Sound Effects switch separately, like the Legacy game. The soundtrack plays on the menu and setup screens and stops when the game starts. Each action you spend makes one barefoot clop, pitched noticeably higher with each step; your last action ends with a deeper low plop. Things appearing or disappearing each have their own sound.</p>
  <div class="row"><button type="button" id="musicToggle" class="${musicIsMuted()?'':'sel'}" onclick="setMusicMuted(!musicIsMuted())">${musicIsMuted()?'Music: Off':'Music: On'}</button>
  <button type="button" id="sfxToggle" class="${sfxIsMuted()?'':'sel'}" onclick="setSfxMuted(!sfxIsMuted())">${sfxIsMuted()?'Sound Effects: Off':'Sound Effects: On'}</button></div>
  <div class="row"><label id="soundVolumeLabel" for="soundVolume">Volume: ${soundPrefs.volume}%</label>
  <input type="range" id="soundVolume" min="0" max="100" step="1" value="${soundPrefs.volume}" oninput="setSoundVolume(this.value)" onchange="playActionSound(0,false)"></div>
- <div class="row"><button type="button" onclick="previewActionSound()">Preview footsteps</button><button type="button" onclick="previewWumpSounds()">Preview wumps</button><button type="button" onclick="previewChestSounds()">Preview chest</button></div></div>`;
+ <div class="row"><button type="button" onclick="previewActionSound()">Preview footsteps</button><button type="button" onclick="previewWumpSounds()">Preview appearance sounds</button><button type="button" onclick="previewChestSounds()">Preview chest</button></div></div>`;
  else if(settingsTab=='movement')panel=`<div class="settings-panel" data-settings-panel="movement">
  <h3>Movement mode</h3><div class="row">${['anywhere','straight','adjacent'].map(m=>`<button class="${S.movement==m?'sel':''}" onclick="S.movement='${m}';settings('movement')">${m}</button>`).join('')}</div>
  <p class="small">anywhere = tap any space, piece walks the path. straight = same row/column. adjacent = one space at a time.</p></div>`;
@@ -2369,7 +2369,7 @@ async function resolveLanding(charIdx,opts={}){let ep=flowEpoch,p=S.turn,e=enemy
  if(wIdx>0){ // Warden mover landing on an enemy Warden (King encounters
   // are intercepted in walkPath before he ever steps on). Heart choice
   // belongs to the mover; only the captured piece plays Death.
-  if(S.heart[p]){choiceOwned(p,'Warden encounter!','An enemy Warden is here! Use your stored Heart to avoid capture?',
+  if(S.heart[p]){choiceOwned(p,'Warden encounter!','An enemy Warden appeared! Use your stored Heart to avoid capture?',
     ['Use Heart','No'],{kind:'heartLanding',p,e,charIdx,wIdx});return true}
   await capturedFlow(p,charIdx,e,wIdx);return true}
  if(S.crates[e][k]&&charIdx==0){await crateEncounter(p,ch.c,ch.r,true);return true} // crate on the landing space
@@ -2508,8 +2508,8 @@ async function wardenEncounter(p,e,wIdx,c,r,throne,alreadyCrumbled=false){
  if(ep!=flowEpoch)return;
  S.busy=false;
  if(S.heart[p]){choiceOwned(p,'Warden encounter!',
-   throne?'A Warden was guarding that Throne! Use your stored Heart to save your King? The Throne is still taken and the Warden still lost.'
-         :'An enemy Warden is here! Use your stored Heart to avoid capture?',
+   throne?'A Warden appeared on that Throne — it was guarded. Use your stored Heart to save your King? You still captured the Throne and the Warden is still lost.'
+         :'An enemy Warden appeared! Use your stored Heart to avoid capture?',
    ['Use Heart','No'],{kind:'heartEncounter',p,e,wIdx,c,r,throne:!!throne});return}
  await resolveEncounterDeath(p,e,wIdx,c,r,throne)}
 async function resolveEncounterDeath(p,e,wIdx,c,r,throne){
